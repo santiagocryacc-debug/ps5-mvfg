@@ -319,8 +319,7 @@ static volatile uint32_t g_mp_save_req = 0;
 static uint32_t g_mp_save_done = 0;
 static char g_mp_help[2][400];
 static int g_mp_help_i = 0;
-static char g_mp_save_help[240] =
-    "Saves these settings as a .txt file in /data/ps5-fg-\npresets/: it joins the Preset row. Share it with others.";
+static const char *g_mp_save_status = "";
 /* the keys of a preset file, and the values each one takes (in the row's order) */
 struct mp_key
 {
@@ -512,7 +511,7 @@ static void menu_refresh(void)
         s.preset_names[k] = g_mp[k].name;
     s.preset_names[n < MD_MAX_VALS - 1 ? n : MD_MAX_VALS - 1] = is_stock ? "STOCK" : "CUSTOM";
     s.preset_help = mp_make_help(shown, is_stock);
-    s.save_help = g_mp_save_help;
+    s.save_help = g_mp_save_status;
     s.out_now = menu_out_now();
     s.render_top = menu_render_top();
     s.render_off = g_ival[IT_UPSCALER] != UPS_TAA;
@@ -658,8 +657,7 @@ static void mp_save(void)
 {
     if (g_mp_n >= MP_BUILTIN + MP_USER_MAX)
     {
-        snprintf(g_mp_save_help, sizeof(g_mp_save_help),
-                 "The Preset row is full (%d of yours): take one out of\n/data/ps5-fg-presets/ first.", MP_USER_MAX);
+        g_mp_save_status = "PRESET LIST FULL";
         return;
     }
     (void)mkdir(MP_DIR, 0777);
@@ -696,7 +694,7 @@ static void mp_save(void)
         close(fd);
     if (!ok)
     {
-        snprintf(g_mp_save_help, sizeof(g_mp_save_help), "Could not write %s.\nIs /data writable?", path);
+        g_mp_save_status = "SAVE FAILED";
         flog("/data/ps5-framegen-logs/ps5-worker.txt", "presets: could not write %s\n", path);
         return;
     }
@@ -706,8 +704,7 @@ static void mp_save(void)
     mp_set_name(p, name, strlen(name));
     g_mp_pick = g_mp_n;
     g_mp_n = g_mp_n + 1;
-    snprintf(g_mp_save_help, sizeof(g_mp_save_help), "Saved as /data/ps5-fg-presets/%s: the\nPreset row has it as %s.",
-             file, p.name);
+    g_mp_save_status = "SAVED";
     flog("/data/ps5-framegen-logs/ps5-worker.txt", "presets: saved %s (%s)\n", path, p.name);
 }
 
@@ -1155,7 +1152,7 @@ struct menu_pic
 };
 static menu_pic g_mpic = {nullptr, {}, {}, {}, -1, -1}; /* the menu */
 static menu_pic g_spic = {nullptr, {}, {}, {}, -1, -1}; /* the stats overlay */
-static volatile int g_mstat_real = -1, g_mstat_gen = -1; /* fps for the status chips and the overlay; -1 measuring */
+static volatile int g_mstat_real = -1, g_mstat_gen = -1; /* fps for the menu and the overlay; -1 measuring */
 static volatile uint32_t g_mstat_seq = 0;
 static uint64_t g_mstat_t = 0, g_mstat_real0 = 0, g_mstat_gen0 = 0;
 static int g_mthread_rc = -99;

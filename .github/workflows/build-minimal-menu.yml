@@ -1,0 +1,48 @@
+name: Build minimal menu payload
+
+on:
+  push:
+    branches: [menu-minimalista]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Swordpdf/PS5SX2
+          ref: 6ca7271e90ae0b7907d602fdd2543ba1796edfb6
+          path: toolchain/PS5SX2
+          persist-credentials: false
+      - name: Install LLVM 23 and build dependencies
+        run: |
+          curl --fail --silent --show-error --location https://apt.llvm.org/llvm-snapshot.gpg.key |
+            gpg --dearmor | sudo tee /usr/share/keyrings/llvm-archive-keyring.gpg >/dev/null
+          echo 'deb [signed-by=/usr/share/keyrings/llvm-archive-keyring.gpg] https://apt.llvm.org/noble/ llvm-toolchain-noble-23 main' |
+            sudo tee /etc/apt/sources.list.d/llvm23.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y clang-23 lld-23 llvm-23 glslang-tools spirv-tools zlib1g-dev
+          echo /usr/lib/llvm-23/bin >> "$GITHUB_PATH"
+      - name: Build tester payload
+        run: |
+          bash toolchain/setup.sh
+          bash toolchain/build-all.sh
+          test -s native/one/ps5-fg-tester.elf
+          file native/one/ps5-fg-tester.elf
+          cd native/one
+          sha256sum ps5-fg-tester.elf > ps5-fg-tester.elf.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ps5-fg-minimal-menu
+          path: |
+            native/one/ps5-fg-tester.elf
+            native/one/ps5-fg-tester.elf.sha256
+          if-no-files-found: error
