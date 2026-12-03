@@ -602,7 +602,7 @@ static void md_render(uint16_t *cv, const md_view &v)
     }
 }
 
-/* ---- the stats overlay (top left): real frames shown | generated frames shown ---- */
+/* ---- the stats overlay (top left): real frames shown | all frames shown ---- */
 #define MS_W 384
 #define MS_H 256
 #define MS_TX0 0u /* the region's first tile: the top-left corner */
@@ -647,7 +647,7 @@ static void md_render_stats(uint16_t *cv, const md_stats_view &v)
     {
         const int separator = (int)(real_end + 0.5f) + gap;
         md_fill_round(cv, separator, y0 + 6, separator + 2, y0 + 25, 1.f, LABEL);
-        md_num(s, sizeof(s), v.total_fps - v.real_fps, "");
+        md_num(s, sizeof(s), v.total_fps, "");
         md_stext(cv, separator + 2 + gap, y0, s, VAL);
     }
 }
