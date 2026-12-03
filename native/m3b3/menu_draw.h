@@ -602,8 +602,8 @@ static void md_render(uint16_t *cv, const md_view &v)
     }
 }
 
-/* ---- the stats overlay (top left): small text only - real and total fps, CPU temperature and use, GPU temperature
- * and clock, fan. The sensors are read the way PrefBar (X1NONs/PrefBar, GPL-3.0) reads them (menu.inc); the fps are
+/* ---- the stats overlay (top left): real and total fps, CPU temperature and use, GPU temperature.
+ * The sensors are read the way PrefBar (X1NONs/PrefBar, GPL-3.0) reads them (menu.inc); the fps are
  * our own counts: real = the game's frames shown, total = everything shown (real + generated). ---- */
 #define MS_W 384
 #define MS_H 256
@@ -645,37 +645,26 @@ static void md_render_stats(uint16_t *cv, const md_stats_view &v)
     g_md_cw = MS_W, g_md_ch = MS_H;
     memset(cv, 0, (size_t)MS_W * MS_H * 8u);
     const md_rgb LABEL = {176, 182, 204}, VAL = {242, 244, 250};
-    const float x0 = 24.f, gap = 9.f, line = 34.f; /* a small margin from the screen's corner */
+    const int x0 = 24, y0 = 18, line = 34, gap = 9;
     char s[32];
-    float y = 18.f;
-    /* 40 REAL   120 TOTAL */
+
     md_num(s, sizeof(s), v.real_fps, "");
-    float x = md_stext(cv, x0, y, s, VAL) + gap;
-    x = md_stext(cv, x, y, "REAL", LABEL) + 3.f * gap;
+    const int separator = (int)(md_stext(cv, x0, y0, s, VAL) + 0.5f) + gap;
+    md_fill_round(cv, separator, y0 + 6, separator + 2, y0 + 25, 1.f, LABEL);
     md_num(s, sizeof(s), v.total_fps, "");
-    x = md_stext(cv, x, y, s, VAL) + gap;
-    md_stext(cv, x, y, "TOTAL", LABEL);
-    /* the rows in three columns: label, temperature / duty, use / clock */
+    md_stext(cv, separator + 2 + gap, y0, s, VAL);
+
     const float c1 = x0 + 80.f, c2 = c1 + 96.f;
-    /* CPU 63°C 47% */
-    y += line;
-    md_stext(cv, x0, y, "CPU", LABEL);
+    const int cpu_y = y0 + line, gpu_y = cpu_y + line;
+    md_stext(cv, x0, cpu_y, "CPU", LABEL);
     md_num(s, sizeof(s), v.cpu_c, "°C");
-    md_stext(cv, c1, y, s, v.cpu_c < 0 ? LABEL : md_level_col(v.cpu_c, 70, 85));
+    md_stext(cv, c1, cpu_y, s, v.cpu_c < 0 ? LABEL : md_level_col(v.cpu_c, 70, 85));
     md_num(s, sizeof(s), v.cpu_pct, "%");
-    md_stext(cv, c2, y, s, VAL);
-    /* GPU 71°C 2230 MHZ */
-    y += line;
-    md_stext(cv, x0, y, "GPU", LABEL);
+    md_stext(cv, c2, cpu_y, s, VAL);
+
+    md_stext(cv, x0, gpu_y, "GPU", LABEL);
     md_num(s, sizeof(s), v.gpu_c, "°C");
-    md_stext(cv, c1, y, s, v.gpu_c < 0 ? LABEL : md_level_col(v.gpu_c, 70, 85));
-    md_num(s, sizeof(s), v.gpu_mhz, " MHZ");
-    md_stext(cv, c2, y, s, VAL);
-    /* FAN 38% */
-    y += line;
-    md_stext(cv, x0, y, "FAN", LABEL);
-    md_num(s, sizeof(s), v.fan_pct, "%");
-    md_stext(cv, c1, y, s, v.fan_pct < 0 ? LABEL : md_level_col(v.fan_pct, 70, 90));
+    md_stext(cv, c1, gpu_y, s, v.gpu_c < 0 ? LABEL : md_level_col(v.gpu_c, 70, 85));
 }
 
 /* ---- the display layout ---- */
