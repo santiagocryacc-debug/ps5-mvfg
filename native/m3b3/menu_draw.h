@@ -602,9 +602,7 @@ static void md_render(uint16_t *cv, const md_view &v)
     }
 }
 
-/* ---- the stats overlay (top left): real and total fps, CPU temperature and use, GPU temperature.
- * The sensors are read the way PrefBar (X1NONs/PrefBar, GPL-3.0) reads them (menu.inc); the fps are
- * our own counts: real = the game's frames shown, total = everything shown (real + generated). ---- */
+/* ---- the stats overlay (top left): real frames shown | all frames shown ---- */
 #define MS_W 384
 #define MS_H 256
 #define MS_TX0 0u /* the region's first tile: the top-left corner */
@@ -620,11 +618,6 @@ struct md_stats_view
     int fan_pct;             /* fan duty; < 0: not available */
     int power_w;             /* SoC power; < 0: not available (not shown) */
 };
-/* white, amber when warm, red when hot */
-static md_rgb md_level_col(int v, int warn, int hot)
-{
-    return v >= hot ? md_rgb{255, 92, 110} : v >= warn ? md_rgb{255, 196, 96} : md_rgb{242, 244, 250};
-}
 static void md_num(char *s, size_t n, int v, const char *unit)
 {
     if (v < 0)
@@ -645,7 +638,7 @@ static void md_render_stats(uint16_t *cv, const md_stats_view &v)
     g_md_cw = MS_W, g_md_ch = MS_H;
     memset(cv, 0, (size_t)MS_W * MS_H * 8u);
     const md_rgb LABEL = {176, 182, 204}, VAL = {242, 244, 250};
-    const int x0 = 24, y0 = 18, line = 34, gap = 9;
+    const int x0 = 24, y0 = 18, gap = 9;
     char s[32];
 
     md_num(s, sizeof(s), v.real_fps, "");
@@ -653,18 +646,6 @@ static void md_render_stats(uint16_t *cv, const md_stats_view &v)
     md_fill_round(cv, separator, y0 + 6, separator + 2, y0 + 25, 1.f, LABEL);
     md_num(s, sizeof(s), v.total_fps, "");
     md_stext(cv, separator + 2 + gap, y0, s, VAL);
-
-    const float c1 = x0 + 80.f, c2 = c1 + 96.f;
-    const int cpu_y = y0 + line, gpu_y = cpu_y + line;
-    md_stext(cv, x0, cpu_y, "CPU", LABEL);
-    md_num(s, sizeof(s), v.cpu_c, "°C");
-    md_stext(cv, c1, cpu_y, s, v.cpu_c < 0 ? LABEL : md_level_col(v.cpu_c, 70, 85));
-    md_num(s, sizeof(s), v.cpu_pct, "%");
-    md_stext(cv, c2, cpu_y, s, VAL);
-
-    md_stext(cv, x0, gpu_y, "GPU", LABEL);
-    md_num(s, sizeof(s), v.gpu_c, "°C");
-    md_stext(cv, c1, gpu_y, s, v.gpu_c < 0 ? LABEL : md_level_col(v.gpu_c, 70, 85));
 }
 
 /* ---- the display layout ---- */
