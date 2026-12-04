@@ -87,6 +87,22 @@ jobs:
               }
           '''
           path.write_text(source.replace(write, guard + write, 1))
+
+          path = Path("native/m2r/m2inj.c")
+          source = path.read_text()
+          write = "wr(pid, data, &s, sizeof(s))"
+          if source.count(write) != 1:
+              raise SystemExit("Unexpected launch registration initialization")
+          bounded_write = "wr(pid, data, &s, sizeof(s) < REG_SHARED_PAGE ? sizeof(s) : REG_SHARED_PAGE)"
+          source = source.replace(write, bounded_write, 1)
+          source = source.replace(
+              "    struct reg_shared s;\n    memset(&s, 0, sizeof(s));",
+              "    struct reg_shared s;\n"
+              "    /* h2 has extra host-side capacity; only its reserved page belongs to FG. */\n"
+              "    memset(&s, 0, sizeof(s));",
+              1,
+          )
+          path.write_text(source)
           PY
           TESTER=1 VARIANT=120 MODULE_FROM="$RUNNER_TEMP/custom-framegen-original.elf" bash native/one/build.sh
           python3 - <<'PY'
