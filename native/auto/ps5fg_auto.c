@@ -322,9 +322,6 @@ int main(void) {
     printf("ps5-fg-auto: resident. Launch the game whenever you like; frame generation comes on by itself.\n"
            "Log: %s\n", LOG_PATH);
     fflush(stdout);
-    notify(was_off ? "Frame generation: automatic mode on (Auto-launch was OFF - on again).\nLaunch the game whenever "
-                     "you like."
-                   : "Frame generation: automatic mode on.\nLaunch the game whenever you like.");
     for (unsigned cycle = 1;; cycle++) {
         if (find_game() > 0) {
             logf_("cycle %u: the game is running - waiting for it to close (frame generation arms with the game closed)\n",
@@ -339,7 +336,6 @@ int main(void) {
             pid_t pid = 0;
             while ((pid = find_game()) <= 0)
                 nap(2);
-            notify("Frame generation: Auto-launch is OFF (menu).\nSend the auto-launcher again to turn it back on.");
             while (find_game() == pid)
                 nap(2);
             continue;
