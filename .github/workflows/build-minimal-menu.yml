@@ -1,4 +1,4 @@
-name: Build minimal menu payload
+name: Build custom Frame Generation and VI-Patch
 
 on:
   push:
@@ -22,6 +22,12 @@ jobs:
           repository: Swordpdf/PS5SX2
           ref: 6ca7271e90ae0b7907d602fdd2543ba1796edfb6
           path: toolchain/PS5SX2
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: ZiZc3/VI-Patch
+          ref: 2548ca1036265cd179309a7450ecc65d0f80fe24
+          path: toolchain/vi-patch
           persist-credentials: false
       - name: Install LLVM 23 and build dependencies
         run: |
@@ -60,12 +66,24 @@ jobs:
           PY
           cd native/auto
           sha256sum ps5-fg-custom-auto.elf > ps5-fg-custom-auto.elf.sha256
+      - name: Build the minimal VI-Patch menu
+        run: |
+          export PS5_PAYLOAD_SDK="$PWD/toolchain/ps5-payload-sdk"
+          export LLVM_CONFIG=/usr/lib/llvm-23/bin/llvm-config
+          python3 toolchain/prepare_vi_menu.py toolchain/vi-patch/src/patches.h
+          bash toolchain/vi-patch/src/build.sh
+          cd toolchain/vi-patch/src
+          test -s vi-patch.elf
+          file vi-patch.elf
+          sha256sum vi-patch.elf > vi-patch.elf.sha256
       - uses: actions/upload-artifact@v4
         with:
-          name: ps5-fg-minimal-menu
+          name: ps5-custom-payloads
           path: |
             native/one/ps5-fg-tester.elf
             native/one/ps5-fg-tester.elf.sha256
             native/auto/ps5-fg-custom-auto.elf
             native/auto/ps5-fg-custom-auto.elf.sha256
+            toolchain/vi-patch/src/vi-patch.elf
+            toolchain/vi-patch/src/vi-patch.elf.sha256
           if-no-files-found: error
