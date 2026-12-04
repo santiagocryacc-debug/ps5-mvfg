@@ -4,6 +4,7 @@ import argparse
 import hashlib
 from pathlib import Path
 import re
+import struct
 
 UPSTREAM_SOURCE_SHA256 = "ae9d86e282691768e00d5837d311916c1350d8645cec2f56af2d0c585dcbc4da"
 UPSTREAM_SHA256 = "865b03ab34f53d7d979a2a4950263db8b3c17ffff6913efdb10613abfb6558e7"
@@ -13,6 +14,17 @@ ROW = re.compile(
     re.MULTILINE,
 )
 
+TAB_ID = 0xF2C8EDFE
+HIDDEN_TAB_ID = 0x56504844
+IMAGE_ROWS = {0, 1, 2, 3, 7, 8, 17}
+
+# Restore the original stock definitions for the borrowed Time and Weather
+# controls. Keep the upstream initialization and registration hooks.
+WORLD_ROW_OVERRIDES = {
+    0xAB98BE4, 0xAB98BE8, 0xAB98BEC, 0xAB98BF4, 0xAB98BFC, 0xAB98C04,
+    0xAB71339, 0xAB71355, 0xAB75826, 0xAB98AF8, 0xAB98AFC, 0xAB98B04,
+    0xAB98B0C, 0xAB98B14, 0xAB98B1C,
+}
 DEFAULT_ON = {"First person", "Unlock hidden settings"}
 
 
@@ -23,6 +35,27 @@ def patch_menu(header):
         int(match[2], 16): bytes.fromhex(match[4]) for match in ROW.finditer(menu)
     }
     replacements = {}
+    row_symbols = {
+        int(index): int(title_address, 16) - 16
+        for index, title_address in re.findall(
+            r"^#define OWNTOG_TITLE_(\d+)\s+0x([0-9a-fA-F]+)u", header, re.MULTILINE
+        )
+    }
+    if set(row_symbols) != set(range(21)) or not WORLD_ROW_OVERRIDES <= records.keys():
+        raise ValueError("Unexpected upstream menu layout")
+
+    # Keep the complete upstream registration and descriptor layout. A row
+    # assigned to an unregistered tab stays addressable but is not displayed.
+    visible_tag = struct.pack("<II", TAB_ID, TAB_ID)
+    hidden_tag = struct.pack("<II", HIDDEN_TAB_ID, HIDDEN_TAB_ID)
+    if any(hidden_tag in data for data in records.values()):
+        raise ValueError("Hidden tab ID already exists in the upstream menu")
+    for index, address in row_symbols.items():
+        data = records[address]
+        if len(data) != 80 or not data.startswith(visible_tag):
+            raise ValueError(f"Unexpected upstream descriptor for row {index}")
+        if index not in IMAGE_ROWS:
+            replacements[address] = hidden_tag + data[8:]
 
     # Keep each valid label key and its fixed-length text slot. A null key can
     # make the game drop the row, so blank the localized text itself instead.
@@ -55,6 +88,8 @@ def patch_menu(header):
 
     def rewrite(match):
         address = int(match[2], 16)
+        if address in WORLD_ROW_OVERRIDES:
+            return ""
         if address in replacements:
             return match[1] + replacements[address].hex() + match[5]
         return match[0]
@@ -100,7 +135,7 @@ def main():
     patched = patch_defaults(patch_menu(original.decode("utf-8")))
     path.write_bytes(patched.encode("utf-8"))
     source_path.write_bytes(source)
-    print("VI-Patch menu: upstream registration, custom title and blank image descriptions")
+    print("VI PATCH menu: seven image controls, original registration, blank descriptions")
     print("Defaults enabled: " + ", ".join(sorted(DEFAULT_ON)))
 
 
