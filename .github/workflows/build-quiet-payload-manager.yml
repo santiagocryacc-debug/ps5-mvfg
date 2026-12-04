@@ -1,0 +1,69 @@
+name: Build quiet Payload Manager
+
+on:
+  push:
+    branches: [custom-autoload-vi-menu]
+    paths:
+      - .github/workflows/build-quiet-payload-manager.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: itsPLK/ps5-payload-manager
+          ref: 3f881e8e569eba3054d1784a1962439b2eee92c2
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Route routine notifications to the log
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          source = Path("src/notification.c")
+          original = source.read_text()
+          call = "  sceKernelSendNotificationRequest(0, &req, sizeof(req), 0);"
+          prefixes = (
+              "Payload Manager Running",
+              "Autoloading in ",
+              "Autoload Aborted",
+              "Payload Manager v",
+              "Payload Manager: Service Restored",
+              "Updating Payload Manager App",
+              "Installing Payload Manager App",
+              "Payload Manager App Ready",
+              "Disc Player detected.",
+          )
+          if original.count(call) != 1:
+              raise SystemExit("Unexpected notification source")
+          conditions = " &&\n      ".join(
+              f'strncmp(req.message, "{prefix}", {len(prefix)}) != 0'
+              for prefix in prefixes
+          )
+          replacement = f"  if ({conditions}) {{\n  {call}\n  }}"
+          source.write_text(original.replace(call, replacement))
+          PY
+      - name: Build the frontend
+        run: make frontend-build
+      - name: Build the SDK container
+        run: docker build -t ps5-payload-sdk-pldmgr -f Dockerfile.sdk .
+      - name: Build Payload Manager
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src ps5-payload-sdk-pldmgr make
+          file pldmgr.elf
+          sha256sum pldmgr.elf > pldmgr.elf.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: quiet-payload-manager
+          path: |
+            pldmgr.elf
+            pldmgr.elf.sha256
+          if-no-files-found: error
