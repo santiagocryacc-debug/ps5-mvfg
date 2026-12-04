@@ -51,6 +51,25 @@ jobs:
           replacement = f"  if ({conditions}) {{\n  {call}\n  }}"
           source.write_text(original.replace(call, replacement))
           PY
+      - name: Set the local update version
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          header = Path("include/pldmgr.h")
+          source = header.read_text()
+          version = '#define MENU_VERSION "0.6.3"'
+          if source.count(version) != 1:
+              raise SystemExit("Unexpected upstream version")
+          header.write_text(source.replace(version, '#define MENU_VERSION "0.6.4"'))
+
+          makefile = Path("Makefile")
+          source = makefile.read_text()
+          title = "Payload Manager v$VERSION by PLK"
+          if source.count(title) != 1:
+              raise SystemExit("Unexpected upstream frontend title")
+          makefile.write_text(source.replace(title, "Payload Manager v$VERSION by PLK (local quiet build)"))
+          PY
       - name: Build the frontend
         run: make frontend-build
       - name: Build the SDK container
@@ -59,6 +78,7 @@ jobs:
         run: |
           docker run --rm -v "$PWD:/src" -w /src ps5-payload-sdk-pldmgr make
           file pldmgr.elf
+          grep -aq 'PLDMGR_VER:0.6.4' pldmgr.elf
           sha256sum pldmgr.elf > pldmgr.elf.sha256
       - uses: actions/upload-artifact@v4
         with:
