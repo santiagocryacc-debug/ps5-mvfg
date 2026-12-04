@@ -32,7 +32,6 @@ KEEP = {
 # Omitting their overrides leaves the original rows and the stock registration intact.
 MANUAL_WORLD_OVERRIDES = {
     0xAB98BE4, 0xAB98BE8, 0xAB98BEC, 0xAB98BF4, 0xAB98BFC, 0xAB98C04,
-    0x8F69400, 0x151BF2C,
     0xAB71339, 0xAB71355, 0xAB75826, 0xAB98AF8, 0xAB98AFC, 0xAB98B04,
     0xAB98B0C, 0xAB98B14, 0xAB98B1C,
 }
@@ -66,8 +65,35 @@ def patch_menu(header):
         tab, page, _, _, title, description = struct.unpack_from("<6I", original)
         if (tab, page, title) != (TAB_ID, TAB_ID, title_id) or not description:
             raise ValueError("Unexpected upstream row title or description")
-        # The sixth word is the description label. Zero requests no description.
-        replacements[title_record] = original[:20] + bytes(4) + original[24:]
+
+    # Keep each valid label key and its fixed-length text slot. A null key can
+    # make the game drop the row, so blank the localized text itself instead.
+    text_addresses = (0x9ECA400, 0x9ECA800, 0x9ECAC00, 0x9ECB000, 0x9ECB400, 0x9ECB800)
+    text_bytes = bytearray().join(records[address] for address in text_addresses)
+    description_prefixes = (
+        b"Removes the dark corners when driving fast or aiming.",
+        b"Removes the dark shading at the top, bottom and sides",
+        b"Removes the background blur (depth of field).",
+        b"Removes the lens flares from the sun and lights.",
+        b"Fully removes the motion blur when driving fast or turning the camera.",
+        b"Removes the bloom glow around lights, the sun and the sky.",
+        b"Removes the camera shake when shooting, from explosions",
+    )
+    for prefix in description_prefixes:
+        if text_bytes.count(prefix) != 1:
+            raise ValueError("Expected one localized string for each description")
+        start = text_bytes.index(prefix)
+        end = text_bytes.index(0, start)
+        text_bytes[start:end] = b" " * (end - start)
+    for old in (b"VI-Patch\0", b"VI-PATCH\0"):
+        if text_bytes.count(old) != 1:
+            raise ValueError("Expected one tab title spelling")
+        text_bytes = text_bytes.replace(old, old.replace(b"-", b" "), 1)
+    start = 0
+    for address in text_addresses:
+        end = start + len(records[address])
+        replacements[address] = text_bytes[start:end]
+        start = end
 
     def rewrite(match):
         address = int(match[2], 16)
