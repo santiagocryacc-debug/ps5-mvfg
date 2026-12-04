@@ -88,7 +88,7 @@ def patch_menu(header):
     for old in (b"VI-Patch\0", b"VI-PATCH\0"):
         if text_bytes.count(old) != 1:
             raise ValueError("Expected one tab title spelling")
-        text_bytes = text_bytes.replace(old, old.replace(b"-", b" "), 1)
+        text_bytes = text_bytes.replace(old, b"VI PATCH\0", 1)
     start = 0
     for address in text_addresses:
         end = start + len(records[address])
@@ -135,12 +135,15 @@ def main():
     if hashlib.sha256(source).hexdigest() != UPSTREAM_SOURCE_SHA256:
         raise SystemExit("Expected the unmodified VI-Patch v1.9.2 vipatch.c")
     success_popup = b'    else notify("%d patches applied", ok + already);\n'
-    if source.count(success_popup) != 1:
-        raise SystemExit("Expected one startup success notification")
+    ready_popup = b'    if (pid < 0) notify("ready. Start GTA VI now.");\n'
+    for popup in (success_popup, ready_popup):
+        if source.count(popup) != 1:
+            raise SystemExit("Expected one occurrence of each startup notification")
+        source = source.replace(popup, b"", 1)
 
     patched = patch_defaults(patch_menu(original.decode("utf-8")))
     path.write_bytes(patched.encode("utf-8"))
-    source_path.write_bytes(source.replace(success_popup, b"", 1))
+    source_path.write_bytes(source)
     print("VI-Patch menu: " + ", ".join(KEEP))
     print("Defaults enabled: " + ", ".join(sorted(DEFAULT_ON)))
 
