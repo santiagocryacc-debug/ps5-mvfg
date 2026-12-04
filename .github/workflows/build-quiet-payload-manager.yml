@@ -65,10 +65,10 @@ jobs:
 
           makefile = Path("Makefile")
           source = makefile.read_text()
-          title = "Payload Manager v$VERSION by PLK"
+          title = "Payload Manager v$$VERSION by PLK"
           if source.count(title) != 1:
               raise SystemExit("Unexpected upstream frontend title")
-          makefile.write_text(source.replace(title, "Payload Manager v$VERSION by PLK (local quiet build)"))
+          makefile.write_text(source.replace(title, "Payload Manager v$$VERSION by PLK (local quiet build)"))
           PY
       - name: Build the frontend
         run: make frontend-build
