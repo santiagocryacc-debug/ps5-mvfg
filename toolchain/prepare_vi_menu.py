@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import struct
 
+UPSTREAM_SOURCE_SHA256 = "ae9d86e282691768e00d5837d311916c1350d8645cec2f56af2d0c585dcbc4da"
 UPSTREAM_SHA256 = "865b03ab34f53d7d979a2a4950263db8b3c17ffff6913efdb10613abfb6558e7"
 GAME_BASE = 0x400000
 TAB_ID = 0xF2C8EDFE
@@ -35,7 +36,7 @@ MANUAL_WORLD_OVERRIDES = {
     0xAB71339, 0xAB71355, 0xAB75826, 0xAB98AF8, 0xAB98AFC, 0xAB98B04,
     0xAB98B0C, 0xAB98B14, 0xAB98B1C,
 }
-DEFAULT_ON = {"First person", "Weather fix", "Unlock hidden settings"}
+DEFAULT_ON = {"First person", "Unlock hidden settings"}
 
 
 def patch_menu(header):
@@ -103,8 +104,17 @@ def main():
     original = path.read_bytes()
     if hashlib.sha256(original).hexdigest() != UPSTREAM_SHA256:
         raise SystemExit("Expected the unmodified VI-Patch v1.9.2 patches.h")
+    source_path = path.with_name("vipatch.c")
+    source = source_path.read_bytes()
+    if hashlib.sha256(source).hexdigest() != UPSTREAM_SOURCE_SHA256:
+        raise SystemExit("Expected the unmodified VI-Patch v1.9.2 vipatch.c")
+    success_popup = b'    else notify("%d patches applied", ok + already);\n'
+    if source.count(success_popup) != 1:
+        raise SystemExit("Expected one startup success notification")
+
     patched = patch_defaults(patch_menu(original.decode("utf-8")))
     path.write_bytes(patched.encode("utf-8"))
+    source_path.write_bytes(source.replace(success_popup, b"", 1))
     print("VI-Patch menu: " + ", ".join(KEEP))
     print("Defaults enabled: " + ", ".join(sorted(DEFAULT_ON)))
 
