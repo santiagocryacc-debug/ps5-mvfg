@@ -2,7 +2,7 @@ name: Build minimal menu payload
 
 on:
   push:
-    branches: [menu-minimalista]
+    branches: [menu-minimalista, custom-autoload-vi-menu]
   workflow_dispatch:
 
 permissions:
@@ -39,10 +39,29 @@ jobs:
           file native/one/ps5-fg-tester.elf
           cd native/one
           sha256sum ps5-fg-tester.elf > ps5-fg-tester.elf.sha256
+      - name: Build and verify the custom Auto Load launcher
+        run: |
+          export PS5_PAYLOAD_SDK="$PWD/toolchain/ps5-payload-sdk"
+          export PAYLOAD="$PWD/native/one/ps5-fg-tester.elf"
+          OUT=ps5-fg-custom-auto.elf bash native/auto/build.sh
+          python3 - <<'PY'
+          from pathlib import Path
+
+          tester = Path("native/one/ps5-fg-tester.elf").read_bytes()
+          launcher = Path("native/auto/ps5-fg-custom-auto.elf").read_bytes()
+          if not tester.startswith(b"\x7fELF") or not launcher.startswith(b"\x7fELF"):
+              raise SystemExit("Expected two ELF files")
+          if launcher.count(tester) != 1:
+              raise SystemExit("The launcher must embed the complete tester ELF exactly once")
+          PY
+          cd native/auto
+          sha256sum ps5-fg-custom-auto.elf > ps5-fg-custom-auto.elf.sha256
       - uses: actions/upload-artifact@v4
         with:
           name: ps5-fg-minimal-menu
           path: |
             native/one/ps5-fg-tester.elf
             native/one/ps5-fg-tester.elf.sha256
+            native/auto/ps5-fg-custom-auto.elf
+            native/auto/ps5-fg-custom-auto.elf.sha256
           if-no-files-found: error
