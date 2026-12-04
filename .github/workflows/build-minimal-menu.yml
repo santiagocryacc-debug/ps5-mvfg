@@ -49,6 +49,55 @@ jobs:
         run: |
           echo '821b159b93cd0f2ccb6f95ed6657788575add103cf9fad40c13c0fc5d6be4db8  native/one/ps5-fg-tester.elf' | sha256sum --check
           bash toolchain/setup.sh
+      - name: Keep Frame Generation shared data clear of VI PATCH
+        run: |
+          export PS5_PAYLOAD_SDK="$PWD/toolchain/ps5-payload-sdk"
+          export LLVM_BIN=/usr/lib/llvm-23/bin
+          cp native/one/ps5-fg-tester.elf "$RUNNER_TEMP/custom-framegen-original.elf"
+          python3 - <<'PY'
+          from pathlib import Path
+
+          for filename, name in (
+              ("native/one/ps5fg.c", "VA_ALLOC_DATA"),
+              ("native/m3b3/m3b3c.c", "VA_DATA"),
+          ):
+              path = Path(filename)
+              source = path.read_text()
+              old = f"#define {name} 0xe7c7000u"
+              new = f"#define {name} 0xe7c5600u"
+              if source.count(old) != 1:
+                  raise SystemExit(f"Unexpected shared-data declaration in {filename}")
+              path.write_text(source.replace(old, new, 1))
+
+          path = Path("native/m3b3/m3b3c.c")
+          source = path.read_text()
+          write = '    if (wr(pid, data, &s, sizeof(s), "shared struct") != 0 ||'
+          if source.count(write) != 1:
+              raise SystemExit("Unexpected shared-data publication")
+          guard = r'''
+              /* Keep the relocated structure between the input snapshot and
+               * the launch registration page. Leave occupied data alone. */
+              _Static_assert(VA_DATA + sizeof(s) <= VA_REG_DATA, "shared data overlaps registration");
+              unsigned char previous[sizeof(s)];
+              const unsigned char empty[sizeof(s)] = {0};
+              if (rd(pid, data, previous, sizeof(previous)) ||
+                  memcmp(previous, empty, sizeof(previous)) != 0) {
+                  out("ABORT: Frame Generation shared-data space is occupied or unreadable\nm3b2c: done\n");
+                  return 1;
+              }
+          '''
+          path.write_text(source.replace(write, guard + write, 1))
+          PY
+          TESTER=1 VARIANT=120 MODULE_FROM="$RUNNER_TEMP/custom-framegen-original.elf" bash native/one/build.sh
+          python3 - <<'PY'
+          from pathlib import Path
+
+          module = Path("native/m3b3/vk.bin").read_bytes()
+          rebuilt = Path("native/one/ps5-fg-tester.elf").read_bytes()
+          if not module or rebuilt.count(module) != 1:
+              raise SystemExit("The custom graphics module must be preserved byte for byte")
+          PY
+          (cd native/one && sha256sum ps5-fg-tester.elf > ps5-fg-tester.elf.sha256)
       - name: Build and verify the custom Auto Load launcher
         run: |
           export PS5_PAYLOAD_SDK="$PWD/toolchain/ps5-payload-sdk"
