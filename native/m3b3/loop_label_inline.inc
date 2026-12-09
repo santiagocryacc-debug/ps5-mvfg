@@ -628,6 +628,11 @@ static void measure_refresh(int32_t handle)
     }
     if (g_vrr90)
         gens = 2;
+    else if (sw_on("/data/ps5-fg-patch-vrr90"))
+    {
+        gens = 1;
+        g_hold2 = hz > 115.0 && hz < 125.0;
+    }
     g_period_ticks = live_period(gens, g_vblank_ticks);
     g_gens = gens;
     g_gens_auto = gens;
