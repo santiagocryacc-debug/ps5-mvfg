@@ -1,0 +1,56 @@
+name: Build custom 30-to-90 VRR candidate
+
+on:
+  push:
+    branches: [codex/30-90-vrr]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Swordpdf/PS5SX2
+          ref: 6ca7271e90ae0b7907d602fdd2543ba1796edfb6
+          path: toolchain/PS5SX2
+          persist-credentials: false
+      - name: Install the existing custom build toolchain
+        run: |
+          curl --fail --silent --show-error --location https://apt.llvm.org/llvm-snapshot.gpg.key |
+            gpg --dearmor | sudo tee /usr/share/keyrings/llvm-archive-keyring.gpg >/dev/null
+          echo 'deb [signed-by=/usr/share/keyrings/llvm-archive-keyring.gpg] https://apt.llvm.org/noble/ llvm-toolchain-noble-23 main' |
+            sudo tee /etc/apt/sources.list.d/llvm23.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y clang-23 lld-23 llvm-23 glslang-tools spirv-tools zlib1g-dev
+          echo /usr/lib/llvm-23/bin >> "$GITHUB_PATH"
+      - name: Build the custom menu and launcher
+        run: |
+          bash toolchain/setup.sh
+          bash toolchain/build-all.sh
+          export PS5_PAYLOAD_SDK="$PWD/toolchain/ps5-payload-sdk"
+          export LLVM_BIN=/usr/lib/llvm-23/bin
+          export PAYLOAD="$PWD/native/one/ps5-fg-tester.elf"
+          OUT=ps5-fg-30-90-vrr.elf bash native/auto/build.sh
+          python3 - <<'PY'
+          from pathlib import Path
+          tester = Path('native/one/ps5-fg-tester.elf').read_bytes()
+          launcher = Path('native/auto/ps5-fg-30-90-vrr.elf').read_bytes()
+          if not tester.startswith(b'\x7fELF') or not launcher.startswith(b'\x7fELF') or launcher.count(tester) != 1:
+              raise SystemExit('The launcher must embed the complete newly built tester ELF exactly once')
+          PY
+          (cd native/auto && sha256sum ps5-fg-30-90-vrr.elf > ps5-fg-30-90-vrr.elf.sha256)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sword-custom-30-90-vrr
+          path: |
+            native/auto/ps5-fg-30-90-vrr.elf
+            native/auto/ps5-fg-30-90-vrr.elf.sha256
+          if-no-files-found: error

@@ -76,6 +76,8 @@ static uint32_t g_gens_auto = 1;
  * frame held for 2 vblanks (VideoOut's flip rate 1), the limiter at 4 vblanks - an even 60 on screen with no new
  * output mode and no game code rewritten. Back to any other mode: flip rate 0 and the usual period. */
 static volatile bool g_hold2 = false;
+static bool g_vrr90 = false;
+static uint64_t g_vrr90_last = 0;
 static uint64_t g_hold2_changes = 0;
 static int g_launch_mode = -1; /* the Mode row at the first poll: the launch's (our frame-rate patch or not) */
 static uint64_t g_gens_changes = 0;
@@ -302,6 +304,18 @@ static int64_t vo_pending(int32_t handle)
 /* a flip, retried a vblank at a time while VideoOut's queue is full */
 static int32_t flip_retry(int32_t handle, int32_t index, int32_t mode, int64_t arg, int tries)
 {
+    if (g_vrr90 && g_vrr90_last != 0)
+    {
+        const uint64_t deadline = g_vrr90_last + g_tsc_hz / 90;
+        for (uint64_t now = tsc(); now < deadline; now = tsc())
+        {
+            const uint64_t remaining = TSC_NS(now, deadline);
+            if (remaining > 1500000ull)
+                usleep((unsigned)((remaining - 750000ull) / 1000ull));
+            else
+                __asm__ volatile("pause");
+        }
+    }
     int32_t rc = sceVideoOutSubmitFlip(handle, index, mode, arg);
     for (int i = 0; rc == VO_FLIP_QUEUE_FULL && i < tries; i++)
     {
@@ -309,6 +323,8 @@ static int32_t flip_retry(int32_t handle, int32_t index, int32_t mode, int64_t a
         (void)sceVideoOutWaitVblank(handle);
         rc = sceVideoOutSubmitFlip(handle, index, mode, arg);
     }
+    if (g_vrr90 && rc == 0)
+        g_vrr90_last = tsc();
     return rc;
 }
 
@@ -557,8 +573,8 @@ static void live_step(void)
     if (sw_on("/data/ps5-fg-nolivestep"))
         return;
     const int m = g_ival[IT_MODE];
-    const bool want = m == MODE_40_120 || m == MODE_60_120 || m == MODE_UNLOCKED;
-    const bool stock = m == MODE_30_60 || m == MODE_OFF;
+    const bool want = !g_vrr90 && (m == MODE_40_120 || m == MODE_60_120 || m == MODE_UNLOCKED);
+    const bool stock = g_vrr90 || m == MODE_30_60 || m == MODE_30_90 || m == MODE_OFF;
     const uint32_t cur = *GT_STEP;
     if (want && cur == GT_STEP_STOCK)
     {
@@ -583,12 +599,14 @@ static void live_step(void)
 /* the limiter's period as it runs now: 4 vblanks while 30 -> 60 is held on a 120 Hz output (g_hold2) */
 static uint64_t live_period(uint32_t gens, uint64_t vb)
 {
+    if (g_vrr90)
+        return g_tsc_hz / 30;
     return g_hold2 ? vb * 4u : period_for(gens, vb);
 }
 static void measure_refresh(int32_t handle)
 {
     int32_t rc = 0;
-    const uint64_t vb = fit_vblank_checked(handle, &rc);
+    const uint64_t vb = g_vrr90 ? g_tsc_hz / 90 : fit_vblank_checked(handle, &rc);
     g_refresh_rc = rc;
     const double hz = vb ? (double)g_tsc_hz / (double)vb : 0.0;
     game_fps_read();
@@ -608,7 +626,9 @@ static void measure_refresh(int32_t handle)
         if (sw_on("/data/ps5-fg-x2"))
             gens = 1;
     }
-    g_period_ticks = period_for(gens, g_vblank_ticks);
+    if (g_vrr90)
+        gens = 2;
+    g_period_ticks = live_period(gens, g_vblank_ticks);
     g_gens = gens;
     g_gens_auto = gens;
     /* the game's own rate for this period when we stop (interval = vblanks per real frame; VideoOut's rates go to 2) */
@@ -669,6 +689,8 @@ static void poll_live_switches(void)
         want = 0;
     else if (sw_on("/data/ps5-fg-gens1"))
         want = 1;
+    if (g_vrr90)
+        want = 2;
     /* the frame-rate lock at once, and the game's frame rate read again (a change retimes the limiter) */
     live_step();
     {
@@ -696,7 +718,8 @@ static void poll_live_switches(void)
     const bool launch_patched = g_launch_mode == MODE_40_120 || g_launch_mode == MODE_60_120 || g_launch_mode == MODE_UNLOCKED;
     const bool step_known = g_game_step == GT_STEP_STOCK ||
                             (g_game_step == GT_STEP_PATCHED && (g_step_ours || launch_patched));
-    const bool hold = out120 && step_known && g_ival[IT_MODE] == MODE_30_60;
+    const bool hold = !g_vrr90 && out120 && step_known &&
+                      (g_ival[IT_MODE] == MODE_30_60 || g_ival[IT_MODE] == MODE_30_90);
     if (hold)
         want = 1;
     if (hold != g_hold2)
@@ -1864,6 +1887,8 @@ static uint64_t g_poll_ns = 0, g_polls = 0;
  * held one vblank short every ~17 s. Good readings there stay within 0.02 %. */
 static void refresh_track(void)
 {
+    if (g_vrr90)
+        return; /* VRR changes the measured vblank; our scheduler owns the presentation period. */
     static uint64_t next = 0;
     static int logged = 0;
     const uint64_t now = tsc();

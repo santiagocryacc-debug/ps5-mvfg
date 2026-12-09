@@ -325,10 +325,10 @@ struct mp_key
 {
     const char *key;
     int id;
-    const char *names[5];
+    const char *names[6];
 };
 static const mp_key MP_KEYS[] = {
-    {"mode", IT_MODE, {"40-120", "60-120", "30-60", "unlocked", "off"}},
+    {"mode", IT_MODE, {"40-120", "60-120", "30-60", "unlocked", "off", "30-90-vrr"}},
     {"generator", IT_GEN, {"motion", "lsfg", "fsr3", nullptr, nullptr}},
     {"sharpness", IT_RCAS, {"off", "low", "med", "high", nullptr}},
     {"color", IT_COLOR, {"off", "subtle", "vivid", "cinema", nullptr}},
@@ -608,7 +608,7 @@ static bool mp_parse(const char *file, mp_preset &p)
                 ki = k;
         if (ki >= 0)
         {
-            for (int j = 0; j < 5 && vi < 0; j++)
+            for (int j = 0; j < 6 && vi < 0; j++)
                 if (MP_KEYS[ki].names[j] && strcmp(lv, MP_KEYS[ki].names[j]) == 0)
                     vi = j;
             if (vi < 0 && strcmp(lv, "auto") == 0)
@@ -683,7 +683,7 @@ static void mp_save(void)
     for (int k = 0; k < MP_NKEYS && o < (int)sizeof(text); k++)
     {
         const int id = MP_KEYS[k].id, v = g_ival[id];
-        if (v < 0 || v >= MD_IT[id].nvals || v >= 5 || !MP_KEYS[k].names[v]) /* OTHER / MIXED: left out */
+        if (v < 0 || v >= MD_IT[id].nvals || v >= 6 || !MP_KEYS[k].names[v]) /* OTHER / MIXED: left out */
             continue;
         o += snprintf(text + o, sizeof(text) - (size_t)o, "%s=%s\n", MP_KEYS[k].key, MP_KEYS[k].names[v]);
         p.v[id] = (int8_t)v;
@@ -774,6 +774,8 @@ static void menu_render_write(void)
 /* Mode from the frame-generation, frame-rate and 120 Hz switches */
 static int menu_mode_from_switches(void)
 {
+    if (flag_on("patch-vrr90"))
+        return MODE_30_90;
     const int g = flag_on("gens0") ? 2 : flag_on("gens1") ? 1 : 0;
     const int fps = flag_on("patch-fps-unlock") ? 1 : flag_on("patch-fps-40") ? 2 : flag_on("patch-fps-full") ? 3 : 0;
     const bool hz = flag_on("patch-120hz");
@@ -792,8 +794,10 @@ static int menu_mode_from_switches(void)
 /* 120 Hz output wanted by the menu (OTHER: the switch as it is) */
 static bool menu_hz_wanted(void)
 {
+    if (g_vrr90)
+        return true;
     const int m = g_ival[IT_MODE];
-    return m == MODE_OTHER ? flag_on("patch-120hz") : m == MODE_40_120 || m == MODE_60_120;
+    return m == MODE_OTHER ? flag_on("patch-120hz") : m == MODE_40_120 || m == MODE_60_120 || m == MODE_30_90;
 }
 /* the rows' values from the switches as they are */
 static void menu_read_switches(void)
@@ -842,7 +846,8 @@ static void menu_write_switches(void)
         flag_set("patch-fps-unlock", mode == MODE_UNLOCKED);
         flag_set("patch-fps-40", false);
         flag_set("patch-fps-full", mode == MODE_60_120);
-        flag_set("patch-120hz", mode == MODE_40_120 || mode == MODE_60_120);
+        flag_set("patch-120hz", mode == MODE_40_120 || mode == MODE_60_120 || mode == MODE_30_90);
+        flag_set("patch-vrr90", mode == MODE_30_90);
     }
     const int gen = g_ival[IT_GEN];
 #if G6_FSR3
@@ -917,6 +922,8 @@ static void menu_write_switches(void)
 extern "C" int32_t sceVideoOutIsOutputSupported(int32_t handle, uint32_t request, const void *, const void *,
                                                 const void *);
 extern "C" int32_t sceVideoOutConfigureOutput(int32_t handle, uint32_t request, const void *, const void *, const void *);
+extern "C" int32_t sceKernelLoadStartModule(const char *, size_t, const void *, uint32_t, const void *, int32_t *);
+extern "C" int32_t sceKernelDlsym(int32_t, const char *, void **);
 #define MENU_OUT_120HZ 15u
 static int32_t g_hz_handle = -1;
 static uint64_t g_hz_remeasure_t = 0;
@@ -955,6 +962,23 @@ static void menu_hz_bringup(int32_t handle)
     {
         usleep(1500000); /* let the output settle before the refresh is measured */
         g_hz_remeasure_t = tsc() + NS_TO_TSC(5000000000ull); /* and once more later, in case it took longer */
+        if (flag_on("patch-vrr90"))
+        {
+            const int32_t module = sceKernelLoadStartModule("/system/common/lib/libSceVideoOut.sprx", 0, nullptr, 0,
+                                                             nullptr, nullptr);
+            void *symbol = nullptr;
+            int32_t rc = module < 0 ? module : sceKernelDlsym(module, "sceVideoOutVrrUnpegFromFixedRate", &symbol);
+            if (rc == 0 && symbol)
+                rc = reinterpret_cast<int32_t (*)(int32_t)>(symbol)(handle);
+            else if (rc == 0)
+                rc = -1;
+            g_vrr90 = rc == 0 || (uint32_t)rc == 0x8029001cu;
+            flog("/data/ps5-framegen-logs/ps5-worker.txt",
+                 "30 -> 90 VRR: VideoOut result %#x, %s\n", (unsigned)rc,
+                 g_vrr90 ? "90 fps presentation target armed" : "falling back to 30 -> 60");
+            if (g_vrr90)
+                g_hz_remeasure_t = 0;
+        }
     }
 }
 

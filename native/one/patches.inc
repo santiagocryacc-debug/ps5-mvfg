@@ -371,7 +371,7 @@ int one_patch_game(int pid) {
      * reproduced on the owner's Pro 2026-12-01). "40 LOCK" goes on by itself then - unless a frame-rate patch of the
      * player's own XML is switched on (every one writes the game's frame step at GP_STEP_SITE). The module keeps the
      * game at the rate it is timed for either way (loop_label_inline.inc, game_fps_read). */
-    if (!fps && gp_on("120hz") && !up_wants_site(GP_STEP_SITE, 4))
+    if (!fps && gp_on("120hz") && !gp_on("vrr90") && !up_wants_site(GP_STEP_SITE, 4))
         for (int i = 0; i < GP_COUNT; i++)
             if (strcmp(GP_PATCHES[i].id, "fps-40") == 0 && !want[i]) {
                 want[i] = 1;
