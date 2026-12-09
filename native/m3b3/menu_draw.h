@@ -161,7 +161,7 @@ struct md_item
 static const char *const MD_GEN_NAMES[3] = {"MOTION", "LSFG", "FSR3"};
 static const md_item MD_IT[IT_COUNT] = {
     {"★", "Preset", 0, {}, ""}, /* values and help from md_state: the built-in presets and the players' own */
-    {"⚡", "Mode", 6, {"40→120", "60→120", "30→60", "UNLOCKED", "OFF", "30→90 VRR", "OTHER"}, ""},
+    {"⚡", "Mode", 6, {"40→120", "60→120", "30→60", "UNLOCKED", "OFF", "30 → 90", "OTHER"}, ""},
     {"✦", "Generator", G6_FSR3 ? 3 : 2, {"MOTION", "LSFG", "FSR3"}, ""},  /* help: MD_GEN_HELP */
     {"◈", "Sharpness", 4, {"OFF", "LOW", "MED", "HIGH"},
      "FidelityFX RCAS sharpening on real & generated frames.\nSkips HUD elements. Applies at once (SDR + HDR)."},

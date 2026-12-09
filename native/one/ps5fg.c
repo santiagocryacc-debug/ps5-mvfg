@@ -50,7 +50,7 @@ int m3b3c_main(void);
 #define VA_STUB 0x8f6af80u                         /* fallback counting stub in the cave's gap after the reghook blob (0x8f6a000 + 3877 bytes; m2r/build.sh checks it ends before here) */
 #define VA_STUB_PSSR 0x8f6afa0u                    /* PSSR counting stub in the cave's gap */
 #define VA_STUB_END 0x8f6b000u                     /* m3b3c's threadblob starts here */
-#define VA_ALLOC_DATA 0xe7c7000u          /* m3b3c's alloc_shared */
+#define VA_ALLOC_DATA 0xe7c5600u          /* m3b3c's alloc_shared, before registration data */
 #define VA_EBOOT_END 0xe7c8000u
 #define VA_COUNT (VA_EBOOT_END - 8u)      /* the stub's call counter: the image's last 8 bytes, past both structs */
 #define LOG_PATH "/data/ps5-framegen-logs/ps5-fg-loader.txt"
