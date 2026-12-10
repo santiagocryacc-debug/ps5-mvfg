@@ -127,9 +127,11 @@ def main():
         raise SystemExit("Expected the unmodified VI-Patch v1.9.2 vipatch.c")
     success_popup = b'    else notify("%d patches applied", ok + already);\n'
     ready_popup = b'    if (pid < 0) notify("ready. Start GTA VI now.");\n'
-    for popup in (success_popup, ready_popup):
+    toggle_popup = b'            notify("%s %s", t->name, want ? "on" : "off");\n'
+    next_start_popup = b'            if (!r) notify("%s %s (next start)", t->name, v ? "on" : "off");\n'
+    for popup in (success_popup, ready_popup, toggle_popup, next_start_popup):
         if source.count(popup) != 1:
-            raise SystemExit("Expected one occurrence of each startup notification")
+            raise SystemExit("Expected one occurrence of each startup and setting confirmation")
         source = source.replace(popup, b"", 1)
 
     patched = patch_defaults(patch_menu(original.decode("utf-8")))

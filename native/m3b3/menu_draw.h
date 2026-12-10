@@ -70,13 +70,8 @@ enum
  * no value stands for - the menu leaves those switches alone until the row is changed) */
 enum
 {
-    MODE_40_120,
-    MODE_60_120,
     MODE_30_60,
-    MODE_UNLOCKED,
-    MODE_OFF,
-    MODE_30_90,
-    MODE_OTHER
+    MODE_30_90
 };
 enum
 {
@@ -161,7 +156,7 @@ struct md_item
 static const char *const MD_GEN_NAMES[3] = {"MOTION", "LSFG", "FSR3"};
 static const md_item MD_IT[IT_COUNT] = {
     {"★", "Preset", 0, {}, ""}, /* values and help from md_state: the built-in presets and the players' own */
-    {"⚡", "Mode", 6, {"40→120", "60→120", "30→60", "UNLOCKED", "OFF", "30 → 90", "OTHER"}, ""},
+    {"⚡", "Mode", 2, {"30 → 60", "30 → 90"}, ""},
     {"✦", "Generator", G6_FSR3 ? 3 : 2, {"MOTION", "LSFG", "FSR3"}, ""},  /* help: MD_GEN_HELP */
     {"◈", "Sharpness", 4, {"OFF", "LOW", "MED", "HIGH"},
      "FidelityFX RCAS sharpening on real & generated frames.\nSkips HUD elements. Applies at once (SDR + HDR)."},
@@ -204,14 +199,9 @@ static const md_item MD_IT[IT_COUNT] = {
 /* the Render resolution row's values, the highest first: the row starts at the one the game launched with */
 static const char *const MD_RENDER_VALS[3] = {"1440P", "1080P", "720P"};
 /* the help of the rows whose values differ most: one a value */
-static const char *const MD_MODE_HELP[7] = {
-    "40 real fps, 2 generated after each: 120 Hz output.\nA 120 Hz screen. Applies at once.",
-    "60 real fps, 1 generated after each: 120 Hz output. A\n120 Hz screen; dips in busy places. Applies at once.",
-    "30 real fps, 1 generated after each: 60 on screen.\nAt once on a 120 Hz output; else at the next launch.",
-    "No 30 fps cap and no frame generation: real frames\nonly, as fast as the game runs. Applies at once.",
-    "No frame generation: the game’s own 30 fps, real\nframes only. The frame rate: at the next launch.",
-    "Experimental: 30 real fps and 2 generated with VRR.\nRestart the game to start or exit this mode.",
-    "Your /data switches make a mix no mode stands for.\nLeft / right picks a mode."};
+static const char *const MD_MODE_HELP[2] = {
+    "30 real fps and one generated frame per game frame.\nSwitches live to 60 frames per second.",
+    "30 real fps and two generated frames with VRR.\nFalls back to 60 if VRR is unavailable."};
 static const char *const MD_GEN_HELP[3] = {
     "The game’s own motion vectors: the sharpest picture.\nThe character guard (Tuning) keeps the player clean.",
     "Lossless Scaling’s frame generation: the cleanest HUD\nand menus. Its flow scale (Tuning) sets its cost.",
@@ -271,7 +261,7 @@ static void md_page_set(int page, const int *ids, int n, const md_state &s)
             it.help = s.preset_help ? s.preset_help : "";
         }
         else if (id == IT_MODE)
-            it.help = MD_MODE_HELP[v >= 0 && v <= MODE_OTHER ? v : 0];
+            it.help = MD_MODE_HELP[v == MODE_30_90 ? 1 : 0];
         else if (id == IT_GEN)
             it.help = MD_GEN_HELP[v >= 0 && v <= GEN_FSR3 ? v : 0];
         else if (id == IT_HUD)

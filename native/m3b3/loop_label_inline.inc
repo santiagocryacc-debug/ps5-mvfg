@@ -68,20 +68,16 @@ static volatile uint64_t g_chain_gate = 0; /* the last seq whose chain is submit
  * and only cost the game 12 ms per try; the directory /data/ps5-fg-gate turns it on (polled live) */
 static volatile bool g_gate_on = false;
 static bool g_gate_wanted = false;
-/* the live generation count: /data/ps5-fg-gens0|gens1 override measure_refresh's choice (g_gens_auto) */
-static uint32_t g_gens_auto = 1;
+/* The two modes use one or two generated frames per real frame. */
 /* 30 -> 60 live on a 120 Hz output. Mode 30 -> 60 picked while the output runs at 120 Hz and the game's frame
  * step is one this build knows (stock: timed for 30; patched: it measures its frame time - 30 fps is its right speed
  * either way): one generated frame per real one, each
  * frame held for 2 vblanks (VideoOut's flip rate 1), the limiter at 4 vblanks - an even 60 on screen with no new
  * output mode and no game code rewritten. Back to any other mode: flip rate 0 and the usual period. */
 static volatile bool g_hold2 = false;
-static bool g_vrr90 = false;
-static uint64_t g_vrr90_last = 0;
-static uint64_t g_vrr90_sample_start = 0;
-static unsigned g_vrr90_submits = 0;
+static bool g_variable_refresh = false; /* settled at VideoOut bring-up */
+static uint32_t g_paced_fps = 0; /* published by the worker, consumed by the presenting thread */
 static uint64_t g_hold2_changes = 0;
-static int g_launch_mode = -1; /* the Mode row at the first poll: the launch's (our frame-rate patch or not) */
 static uint64_t g_gens_changes = 0;
 extern "C" void ps5vk_ps5_set_flags(VkDevice device, uint32_t flags); /* patch_driver_ps5flags.py */
 static uint32_t g_driver_flags = 0;
@@ -306,9 +302,19 @@ static int64_t vo_pending(int32_t handle)
 /* a flip, retried a vblank at a time while VideoOut's queue is full */
 static int32_t flip_retry(int32_t handle, int32_t index, int32_t mode, int64_t arg, int tries)
 {
-    if (g_vrr90 && g_vrr90_last != 0)
+    static uint32_t last_target = 0;
+    static uint64_t last_flip = 0, sample_start = 0;
+    static unsigned submits = 0;
+    const uint32_t target = __atomic_load_n(&g_paced_fps, __ATOMIC_ACQUIRE);
+    if (target != last_target)
     {
-        const uint64_t deadline = g_vrr90_last + g_tsc_hz / 90;
+        last_target = target;
+        last_flip = sample_start = 0;
+        submits = 0;
+    }
+    if (target && last_flip != 0)
+    {
+        const uint64_t deadline = last_flip + g_tsc_hz / target;
         for (uint64_t now = tsc(); now < deadline; now = tsc())
         {
             const uint64_t remaining = TSC_NS(now, deadline);
@@ -325,17 +331,17 @@ static int32_t flip_retry(int32_t handle, int32_t index, int32_t mode, int64_t a
         (void)sceVideoOutWaitVblank(handle);
         rc = sceVideoOutSubmitFlip(handle, index, mode, arg);
     }
-    if (g_vrr90 && rc == 0)
+    if (target && rc == 0)
     {
-        g_vrr90_last = tsc();
-        if (g_vrr90_sample_start == 0)
-            g_vrr90_sample_start = g_vrr90_last;
-        else if (++g_vrr90_submits == 270)
+        last_flip = tsc();
+        if (sample_start == 0)
+            sample_start = last_flip;
+        else if (++submits == target * 3)
         {
-            const double rate = (double)g_vrr90_submits * g_tsc_hz / (g_vrr90_last - g_vrr90_sample_start);
-            flog("/data/ps5-framegen-logs/ps5-worker.txt", "30 -> 90 VRR: accepted flips %.2f fps (software)\n", rate);
-            g_vrr90_sample_start = g_vrr90_last;
-            g_vrr90_submits = 0;
+            const double rate = (double)submits * g_tsc_hz / (last_flip - sample_start);
+            flog("/data/ps5-framegen-logs/ps5-worker.txt", "30 -> %u VRR: accepted flips %.2f fps (software)\n", target, rate);
+            sample_start = last_flip;
+            submits = 0;
         }
     }
     return rc;
@@ -571,84 +577,41 @@ static uint64_t fit_vblank_checked(int32_t handle, int32_t *rc_out)
     /* the last reading's rc stays: a failing WaitVblank still shows in g_refresh_rc and the counters */
     return (uint64_t)((double)g_tsc_hz / fallback + 0.5);
 }
-/* the frame-rate lock at once. The frame-rate patches are applied at launch, so a Mode switched to 40 -> 120 during
- * play left a game launched in 30 -> 60 at its stock 30 (30 + 2 generated = an uneven 90 on a 120 Hz output) until the
- * next launch. Of "40 LOCK"'s six writes only the frame step matters with this module running: it is data (1/30 s as
- * shipped, 1/3000 s patched = the game measures its frame time); two of the others are the game's own stores to it
- * (never seen putting 1/30 s back during play; counted if they do) and three set the game's flip rate, which the flip
- * hook overrides. So the worker writes the step itself: patched for 40 -> 120, 60 -> 120 and UNLOCKED; the stock value
- * back for 30 -> 60 and OFF, only where it wrote it. Nothing is written over a value this build does not know (another
- * mod's patch). /data/ps5-fg-nolivestep turns this off. */
-static bool g_step_ours = false;
-static uint64_t g_step_writes = 0, g_step_restores = 0;
-static void live_step(void)
-{
-    if (sw_on("/data/ps5-fg-nolivestep"))
-        return;
-    const int m = g_ival[IT_MODE];
-    const bool want = !g_vrr90 && (m == MODE_40_120 || m == MODE_60_120 || m == MODE_UNLOCKED);
-    const bool stock = g_vrr90 || m == MODE_30_60 || m == MODE_30_90 || m == MODE_OFF;
-    const uint32_t cur = *GT_STEP;
-    if (want && cur == GT_STEP_STOCK)
-    {
-        *GT_STEP_RW = GT_STEP_PATCHED;
-        g_step_writes++;
-        if (g_step_writes <= 8 || g_step_writes % 100 == 0)
-            flog("/data/ps5-framegen-logs/ps5-worker.txt",
-                 "live: the game's frame step 1/30 s -> measured (the frame-rate lock at once; write %llu%s, read back %08x)\n",
-                 (unsigned long long)g_step_writes, g_step_ours ? " - the game had put 1/30 s back" : "", *GT_STEP);
-        g_step_ours = true;
-    }
-    else if (stock && g_step_ours && cur == GT_STEP_PATCHED)
-    {
-        *GT_STEP_RW = GT_STEP_STOCK;
-        g_step_ours = false;
-        g_step_restores++;
-        flog("/data/ps5-framegen-logs/ps5-worker.txt",
-             "live: the game's frame step back to 1/30 s (the stock 30 fps; restore %llu, read back %08x)\n",
-             (unsigned long long)g_step_restores, *GT_STEP);
-    }
-}
-/* the limiter's period as it runs now: 4 vblanks while 30 -> 60 is held on a 120 Hz output (g_hold2) */
+/* Both modes keep the real game at its native 30 FPS. */
 static uint64_t live_period(uint32_t gens, uint64_t vb)
 {
-    if (g_vrr90)
+    if (g_variable_refresh)
         return g_tsc_hz / 30;
     return g_hold2 ? vb * 4u : period_for(gens, vb);
 }
+
+static uint32_t apply_display_mode(int mode)
+{
+    const uint32_t fps = g_variable_refresh && mode == MODE_30_90 ? 90 : 60;
+    const uint32_t paced = g_variable_refresh ? fps : 0;
+    static uint32_t previous = 0;
+    if (fps != previous)
+    {
+        previous = fps;
+        __atomic_store_n(&g_paced_fps, paced, __ATOMIC_RELEASE);
+        flog("/data/ps5-framegen-logs/ps5-worker.txt", "live: 30 -> %u, software cadence %u Hz\n", fps, paced);
+    }
+    return fps == 90 ? 2 : 1;
+}
+
 static void measure_refresh(int32_t handle)
 {
     int32_t rc = 0;
-    const uint64_t vb = g_vrr90 ? g_tsc_hz / 90 : fit_vblank_checked(handle, &rc);
+    const uint64_t vb = g_variable_refresh ? g_tsc_hz / 120 : fit_vblank_checked(handle, &rc);
     g_refresh_rc = rc;
     const double hz = vb ? (double)g_tsc_hz / (double)vb : 0.0;
-    game_fps_read();
-    uint32_t gens = 1;
-    if (rc == 0 && hz > 20.0 && hz < 300.0)
-    {
-        gens = hz >= 100.0 ? 2u : 1u;
-        /* the game's frame decides it when known: 30 fps at 60 Hz -> 1, 40 at 120 Hz -> 2, 60 at 60 Hz -> 0 */
-        const uint64_t k = game_vblanks(vb);
-        if (k)
-            gens = k - 1 < 2 ? (uint32_t)(k - 1) : 2u;
+    if (vb)
         g_vblank_ticks = vb;
-    }
-    /* the owner can force one generated frame at 120 Hz (e.g. 60 fps base): the file's existence */
-    {
-        struct stat st;
-        if (sw_on("/data/ps5-fg-x2"))
-            gens = 1;
-    }
-    if (g_vrr90)
-        gens = 2;
-    else if (sw_on("/data/ps5-fg-patch-vrr90"))
-    {
-        gens = 1;
-        g_hold2 = hz > 115.0 && hz < 125.0;
-    }
+    game_fps_read();
+    const uint32_t gens = apply_display_mode(menu_mode_from_switches());
+    g_hold2 = !g_variable_refresh && hz > 115.0 && hz < 125.0;
     g_period_ticks = live_period(gens, g_vblank_ticks);
     g_gens = gens;
-    g_gens_auto = gens;
     /* the game's own rate for this period when we stop (interval = vblanks per real frame; VideoOut's rates go to 2) */
     {
         const uint64_t iv = g_vblank_ticks ? g_period_ticks / g_vblank_ticks : 2;
@@ -659,11 +622,6 @@ static void measure_refresh(int32_t handle)
              g_game_fps_why);
     else
         flog("/data/ps5-framegen-logs/ps5-worker.txt", "game frame rate: free (step %08x) - %s\n", g_game_step, g_game_fps_why);
-    if (g_game_fps && game_vblanks(g_vblank_ticks) > (uint64_t)gens + 1)
-        flog("/data/ps5-framegen-logs/ps5-worker.txt",
-             "game frame rate: %u fps does not fill %.2f Hz with %u generated per real frame - the game is kept at %u "
-             "(its right speed) and some frames stay on screen longer; Frame rate -> 40 LOCK gives an even 40 -> 120\n",
-             g_game_fps, hz, gens, g_game_fps);
     flog("/data/ps5-framegen-logs/ps5-worker.txt",
          "refresh: handle %d wait rc 0x%08x vblank %.3f ms (%.2f Hz) -> %u generated per real frame, base %.2f fps, "
          "limiter %llu ticks, restore flip rate %d\n",
@@ -693,73 +651,19 @@ static const char *fg_off_reason(void)
     return "toggled off";
 }
 
-/* the live switches, read with the toggle (twice a second): how many generated frames per real one
- * (gens0 = none: the game's own cost alone; gens1 = one), and the gate. A changed count retimes the
- * limiter to (gens + 1) vblanks, never shorter than the game's frame (so OFF keeps the game's own pace, not the
- * refresh); going from none back to some restarts LSFG's history (Reset), so it
- * never interpolates across the frames it skipped. */
+/* The menu publishes a new cadence without changing the HDMI mode. */
 static void poll_live_switches(void)
 {
     struct stat st;
-    menu_poll(); /* the menu's changed values -> the switches read below (they apply at once) */
-    uint32_t want = g_gens_auto;
-    if (sw_on("/data/ps5-fg-gens0"))
-        want = 0;
-    else if (sw_on("/data/ps5-fg-gens1"))
-        want = 1;
-    if (g_vrr90)
-        want = 2;
-    /* the frame-rate lock at once, and the game's frame rate read again (a change retimes the limiter) */
-    live_step();
-    {
-        const uint32_t fps_was = g_game_fps, step_was = g_game_step;
-        game_fps_read();
-        if (g_game_fps != fps_was || g_game_step != step_was)
-        {
-            g_period_ticks = live_period(g_gens, g_vblank_ticks); /* (review) #168's hold too */
-            flog("/data/ps5-framegen-logs/ps5-worker.txt",
-                 "live: game frame rate %u -> %u fps (0 = free; step %08x) - %s; limiter %.2f fps base\n", fps_was,
-                 g_game_fps, g_game_step, g_game_fps_why, g_period_ticks ? (double)g_tsc_hz / (double)g_period_ticks : 0.0);
-        }
-    }
-    /* Mode 30 -> 60 on a 120 Hz output, live (g_hold2) */
-    /* (review) a 119.88 / 120 Hz output only: at 100 Hz, 4 vblanks are 25 fps and a stock game runs at 83 % speed */
-    const double out_hz = g_vblank_ticks ? (double)g_tsc_hz / (double)g_vblank_ticks : 0.0;
-    const bool out120 = out_hz > 115.0 && out_hz < 125.0;
-    /* the game at its stock 30 (timed for 30) or with a frame-rate patch (it measures its frame time): either way the
-     * limiter holds it at 30, its right speed */
-    /* (review) never over another tool's frame patch: the PS Patch System's 120 Hz + 40 fps sets no switch of ours, so
-     * the menu reads 30 -> 60 there with a patched step - holding it would drop that player to 30 + 1. A patched step
-     * counts only when this module wrote it live (#167) or the launch had our 40 / 60 / UNLOCKED mode. */
-    if (g_launch_mode < 0)
-        g_launch_mode = g_ival[IT_MODE];
-    const bool launch_patched = g_launch_mode == MODE_40_120 || g_launch_mode == MODE_60_120 || g_launch_mode == MODE_UNLOCKED;
-    const bool step_known = g_game_step == GT_STEP_STOCK ||
-                            (g_game_step == GT_STEP_PATCHED && (g_step_ours || launch_patched));
-    const bool hold = !g_vrr90 && out120 && step_known &&
-                      (g_ival[IT_MODE] == MODE_30_60 || g_ival[IT_MODE] == MODE_30_90);
-    if (hold)
-        want = 1;
-    if (hold != g_hold2)
-    {
-        g_hold2 = hold;
-        g_hold2_changes++;
-        g_period_ticks = live_period(want, g_vblank_ticks);
-        flog("/data/ps5-framegen-logs/ps5-worker.txt",
-             "live: 30 -> 60 at 120 Hz %s (each frame %u vblank%s, limiter %.2f fps base)\n", hold ? "ON" : "off",
-             hold ? 2u : 1u, hold ? "s" : "", g_period_ticks ? (double)g_tsc_hz / (double)g_period_ticks : 0.0);
-    }
+    menu_poll();
+    game_fps_read();
+    const uint32_t want = apply_display_mode(g_ival[IT_MODE]);
     if (want != g_gens)
     {
-        const uint32_t was = g_gens;
-        g_period_ticks = live_period(want, g_vblank_ticks); /* never faster than the game's frame (game_fps_read) */
+        g_period_ticks = live_period(want, g_vblank_ticks);
         g_gens = want;
         g_gens_changes++;
-        if (was == 0 && g_backend)
-            g_backend->Reset();
-        flog("/data/ps5-framegen-logs/ps5-worker.txt", "live: %u -> %u generated per real frame (limiter %llu ticks = %.2f fps base)\n",
-             was, want, (unsigned long long)g_period_ticks,
-             g_period_ticks ? (double)g_tsc_hz / (double)g_period_ticks : 0.0);
+        flog("/data/ps5-framegen-logs/ps5-worker.txt", "live: %u generated per real frame (30 -> %u)\n", want, 30 * (want + 1));
     }
     /* the driver's two live switches (patch_driver_ps5flags.py): no suspend point per submission step, no
      * in-stream barrier per compute dispatch - A/B levers for the ~10 ms the game loses per frame (item 39) */
@@ -1905,7 +1809,7 @@ static uint64_t g_poll_ns = 0, g_polls = 0;
  * held one vblank short every ~17 s. Good readings there stay within 0.02 %. */
 static void refresh_track(void)
 {
-    if (g_vrr90)
+    if (g_variable_refresh)
         return; /* VRR changes the measured vblank; our scheduler owns the presentation period. */
     static uint64_t next = 0;
     static int logged = 0;

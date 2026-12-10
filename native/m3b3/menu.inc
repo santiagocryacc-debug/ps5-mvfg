@@ -328,7 +328,7 @@ struct mp_key
     const char *names[6];
 };
 static const mp_key MP_KEYS[] = {
-    {"mode", IT_MODE, {"40-120", "60-120", "30-60", "unlocked", "off", "30-90-vrr"}},
+    {"mode", IT_MODE, {"30-60", "30-90-vrr"}},
     {"generator", IT_GEN, {"motion", "lsfg", "fsr3", nullptr, nullptr}},
     {"sharpness", IT_RCAS, {"off", "low", "med", "high", nullptr}},
     {"color", IT_COLOR, {"off", "subtle", "vivid", "cinema", nullptr}},
@@ -350,7 +350,7 @@ static void mp_builtin(int k, mp_preset &p)
     snprintf(p.name, sizeof(p.name), "%s", NAMES[k]);
     p.file[0] = 0;
     memset(p.v, -1, sizeof(p.v));
-    p.v[IT_MODE] = pro && menu_screen_120() ? MODE_40_120 : MODE_30_60; /* 60 -> 120 dips in busy places */
+    p.v[IT_MODE] = pro && menu_screen_120() ? MODE_30_90 : MODE_30_60;
     p.v[IT_GEN] = GEN_MOTION;
     p.v[IT_RCAS] = pro ? 1 : 0; /* LOW on a Pro; a base PS5 keeps its GPU time */
     p.v[IT_COLOR] = 0;
@@ -774,30 +774,7 @@ static void menu_render_write(void)
 /* Mode from the frame-generation, frame-rate and 120 Hz switches */
 static int menu_mode_from_switches(void)
 {
-    if (flag_on("patch-vrr90"))
-        return MODE_30_90;
-    const int g = flag_on("gens0") ? 2 : flag_on("gens1") ? 1 : 0;
-    const int fps = flag_on("patch-fps-unlock") ? 1 : flag_on("patch-fps-40") ? 2 : flag_on("patch-fps-full") ? 3 : 0;
-    const bool hz = flag_on("patch-120hz");
-    if (g == 0 && hz && (fps == 0 || fps == 2)) /* no frame-rate patch with 120 Hz: the payload's 40 LOCK */
-        return MODE_40_120;
-    if (g == 1 && hz && fps == 3)
-        return MODE_60_120;
-    if (g == 0 && !hz && fps == 0)
-        return MODE_30_60;
-    if (g == 2 && !hz && fps == 1)
-        return MODE_UNLOCKED;
-    if (g == 2 && !hz && fps == 0)
-        return MODE_OFF;
-    return MODE_OTHER;
-}
-/* 120 Hz output wanted by the menu (OTHER: the switch as it is) */
-static bool menu_hz_wanted(void)
-{
-    if (g_vrr90)
-        return true;
-    const int m = g_ival[IT_MODE];
-    return m == MODE_OTHER ? flag_on("patch-120hz") : m == MODE_40_120 || m == MODE_60_120 || m == MODE_30_90;
+    return flag_on("patch-vrr90") ? MODE_30_90 : MODE_30_60;
 }
 /* the rows' values from the switches as they are */
 static void menu_read_switches(void)
@@ -836,19 +813,7 @@ static void menu_read_switches(void)
 /* the worker: the switches from the rows' values (a row showing OTHER / MIXED leaves its switches alone) */
 static void menu_write_switches(void)
 {
-    const int mode = g_ival[IT_MODE];
-    if (mode != MODE_OTHER)
-    {
-        /* 40 -> 120: no frame-rate patch - with 120 Hz the payload switches 40 LOCK on by itself, unless a frame-rate
-         * patch of the player's own XML is on (native/one/patches.inc) */
-        flag_set("gens0", mode == MODE_UNLOCKED || mode == MODE_OFF);
-        flag_set("gens1", mode == MODE_60_120);
-        flag_set("patch-fps-unlock", mode == MODE_UNLOCKED);
-        flag_set("patch-fps-40", false);
-        flag_set("patch-fps-full", mode == MODE_60_120);
-        flag_set("patch-120hz", mode == MODE_40_120 || mode == MODE_60_120 || mode == MODE_30_90);
-        flag_set("patch-vrr90", mode == MODE_30_90);
-    }
+    flag_set("patch-vrr90", g_ival[IT_MODE] == MODE_30_90);
     const int gen = g_ival[IT_GEN];
 #if G6_FSR3
     flag_set("fsr3", gen == GEN_FSR3);
@@ -955,24 +920,19 @@ static bool menu_hz_apply(int32_t handle, bool configure, const char *when)
 static void menu_hz_bringup(int32_t handle)
 {
     g_hz_handle = handle;
-    const bool want = flag_on("patch-120hz");
-    g_hz_applied = want ? 1 : 0;
-    if (menu_hz_apply(handle, want, "bring-up"))
+    g_hz_applied = 1;
+    if (menu_hz_apply(handle, true, "bring-up"))
     {
         usleep(1500000); /* let the output settle before the refresh is measured */
         g_hz_remeasure_t = tsc() + NS_TO_TSC(5000000000ull); /* and once more later, in case it took longer */
-        if (flag_on("patch-vrr90"))
-        {
-            const bool available = sceVideoOutVrrUnpegFromFixedRate != nullptr;
-            const int32_t rc = available ? sceVideoOutVrrUnpegFromFixedRate(handle) : -1;
-            g_vrr90 = rc == 0 || (uint32_t)rc == 0x8029001cu;
-            flog("/data/ps5-framegen-logs/ps5-worker.txt",
-                 "30 -> 90 VRR: VideoOut import %s, result %#x, %s\n",
-                 available ? "available" : "missing", (unsigned)rc,
-                 g_vrr90 ? "90 fps presentation target armed" : "falling back to 30 -> 60");
-            if (g_vrr90)
-                g_hz_remeasure_t = 0;
-        }
+        const bool available = sceVideoOutVrrUnpegFromFixedRate != nullptr;
+        const int32_t rc = available ? sceVideoOutVrrUnpegFromFixedRate(handle) : -1;
+        g_variable_refresh = rc == 0 || (uint32_t)rc == 0x8029001cu;
+        flog("/data/ps5-framegen-logs/ps5-worker.txt", "Variable output: VideoOut import %s, result %#x (%s)\n",
+             available ? "available" : "missing", (unsigned)rc,
+             g_variable_refresh ? "60 and 90 available" : "fixed output: 60 only");
+        if (g_variable_refresh)
+            g_hz_remeasure_t = 0;
     }
 }
 
@@ -1694,16 +1654,6 @@ static void menu_poll(void)
              "menu: %s (opens %llu, pad reads %llu, masked %llu, pictures %llu, frames %llu; handle:reads%s)\n",
              open ? "opened" : "closed", (unsigned long long)g_menu_opens, (unsigned long long)g_menu_pad_calls,
              (unsigned long long)g_menu_masked, (unsigned long long)g_mrenders, (unsigned long long)g_mblends, pads);
-    }
-    /* 120 Hz output switched on from the menu: the call at once, the refresh measured again 2 s later (the generated
-     * frames per real one follow it). Back to AUTO: the output stays as it is until the next launch. */
-    if (g_hz_handle >= 0 && (int)menu_hz_wanted() != g_hz_applied)
-    {
-        g_hz_applied = menu_hz_wanted() ? 1 : 0;
-        if (g_hz_applied && menu_hz_apply(g_hz_handle, true, "menu"))
-            g_hz_remeasure_t = tsc() + NS_TO_TSC(2000000000ull);
-        else if (!g_hz_applied)
-            flog("/data/ps5-framegen-logs/ps5-worker.txt", "120 Hz output: AUTO - the output stays as it is until the next launch\n");
     }
     if (g_hz_remeasure_t && tsc() >= g_hz_remeasure_t)
     {
