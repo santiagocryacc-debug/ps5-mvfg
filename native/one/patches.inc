@@ -292,11 +292,13 @@ int one_patch_game(int pid) {
         gp_list_presets();
         loaded_for = pid;
     }
-    int want[GP_COUNT], n = 0, fps = 0;
+    int want[GP_COUNT], n = 0;
     int64_t dms_mib = 0;
     const int model = gp_model(&dms_mib);
     const int keep = gp_keep_pssr();
     static int said; /* this can run more than once for one launch (0 = not readable yet): say it once */
+    if (!said && up_wants_site(GP_STEP_SITE, 4))
+        out("game patches: enabled custom XML writes the frame step; the two generation modes use a 30 FPS base\n");
     /* PSSR ON: whether PSSR can really be live decides "PSSR off" and the GPU memory below (read-only here) */
     int pssr = GP_PSSR_NO;
     if (keep && model != GP_MODEL_BASE) {
@@ -311,8 +313,8 @@ int one_patch_game(int pid) {
     for (int i = 0; i < GP_COUNT; i++) {
         const char *id = GP_PATCHES[i].id;
         want[i] = gp_on(id);
-        if (want[i] && gp_is_fps(id) && fps++) {
-            out("game patches: %s also switched on - only one frame-rate patch at a time, skipped\n", id);
+        if (want[i] && gp_is_fps(id)) {
+            out("game patches: ignoring legacy %s switch in the fixed 30 FPS modes\n", id);
             want[i] = 0;
         }
         if (strcmp(id, "gpumem") == 0 && !want[i] && (model == GP_MODEL_BASE || (pssr_live && model == GP_MODEL_PRO))) {

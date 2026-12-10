@@ -16,4 +16,4 @@ TC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; REPO="$TC/.."; M3="$REPO/nat
   echo "module $(sha256_short "$M3/vk.bin") ($(file_size "$M3/vk.bin") bytes)"
 )
 # the loader payload: the newer payload SDK (toolchain/ps5-payload-sdk), picked by native/one/build.sh itself
-VARIANT=120 TESTER=1 bash "$REPO/native/one/build.sh" | tail -1
+VARIANT=120 TESTER=1 bash "$REPO/native/one/build.sh"
