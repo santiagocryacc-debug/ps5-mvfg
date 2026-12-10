@@ -71,7 +71,8 @@ enum
 enum
 {
     MODE_30_60,
-    MODE_30_90
+    MODE_30_90,
+    MODE_OFF
 };
 enum
 {
@@ -156,7 +157,7 @@ struct md_item
 static const char *const MD_GEN_NAMES[3] = {"MOTION", "LSFG", "FSR3"};
 static const md_item MD_IT[IT_COUNT] = {
     {"★", "Preset", 0, {}, ""}, /* values and help from md_state: the built-in presets and the players' own */
-    {"⚡", "Mode", 2, {"30 → 60", "30 → 90"}, ""},
+    {"⚡", "Mode", 3, {"30 → 60", "30 → 90", "OFF"}, ""},
     {"✦", "Generator", G6_FSR3 ? 3 : 2, {"MOTION", "LSFG", "FSR3"}, ""},  /* help: MD_GEN_HELP */
     {"◈", "Sharpness", 4, {"OFF", "LOW", "MED", "HIGH"},
      "FidelityFX RCAS sharpening on real & generated frames.\nSkips HUD elements. Applies at once (SDR + HDR)."},
@@ -199,9 +200,10 @@ static const md_item MD_IT[IT_COUNT] = {
 /* the Render resolution row's values, the highest first: the row starts at the one the game launched with */
 static const char *const MD_RENDER_VALS[3] = {"1440P", "1080P", "720P"};
 /* the help of the rows whose values differ most: one a value */
-static const char *const MD_MODE_HELP[2] = {
+static const char *const MD_MODE_HELP[3] = {
     "30 real fps and one generated frame per game frame.\nSwitches live to 60 frames per second.",
-    "30 real fps and two generated frames with VRR.\nFalls back to 60 if VRR is unavailable."};
+    "30 real fps and two generated frames with VRR.\nFalls back to 60 if VRR is unavailable.",
+    "The game's native 30 FPS, without generated frames.\nThe game's HDMI output returns on the next launch."};
 static const char *const MD_GEN_HELP[3] = {
     "The game’s own motion vectors: the sharpest picture.\nThe character guard (Tuning) keeps the player clean.",
     "Lossless Scaling’s frame generation: the cleanest HUD\nand menus. Its flow scale (Tuning) sets its cost.",
@@ -261,7 +263,7 @@ static void md_page_set(int page, const int *ids, int n, const md_state &s)
             it.help = s.preset_help ? s.preset_help : "";
         }
         else if (id == IT_MODE)
-            it.help = MD_MODE_HELP[v == MODE_30_90 ? 1 : 0];
+            it.help = MD_MODE_HELP[v >= MODE_30_60 && v <= MODE_OFF ? v : MODE_30_60];
         else if (id == IT_GEN)
             it.help = MD_GEN_HELP[v >= 0 && v <= GEN_FSR3 ? v : 0];
         else if (id == IT_HUD)

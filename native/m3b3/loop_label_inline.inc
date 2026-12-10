@@ -68,7 +68,7 @@ static volatile uint64_t g_chain_gate = 0; /* the last seq whose chain is submit
  * and only cost the game 12 ms per try; the directory /data/ps5-fg-gate turns it on (polled live) */
 static volatile bool g_gate_on = false;
 static bool g_gate_wanted = false;
-/* The two modes use one or two generated frames per real frame. */
+/* The three modes use zero, one or two generated frames per real frame. */
 /* 30 -> 60 live on a 120 Hz output. Mode 30 -> 60 picked while the output runs at 120 Hz and the game's frame
  * step is one this build knows (stock: timed for 30; patched: it measures its frame time - 30 fps is its right speed
  * either way): one generated frame per real one, each
@@ -577,18 +577,19 @@ static uint64_t fit_vblank_checked(int32_t handle, int32_t *rc_out)
     /* the last reading's rc stays: a failing WaitVblank still shows in g_refresh_rc and the counters */
     return (uint64_t)((double)g_tsc_hz / fallback + 0.5);
 }
-/* Both modes keep the real game at its native 30 FPS. */
+/* All modes keep the real game at its native 30 FPS. */
 static uint64_t live_period(uint32_t gens, uint64_t vb)
 {
-    if (g_variable_refresh)
+    if (g_variable_refresh || gens == 0)
         return g_tsc_hz / 30;
     return g_hold2 ? vb * 4u : period_for(gens, vb);
 }
 
 static uint32_t apply_display_mode(int mode)
 {
-    const uint32_t fps = g_variable_refresh && mode == MODE_30_90 ? 90 : 60;
-    const uint32_t paced = g_variable_refresh ? fps : 0;
+    const uint32_t gens = mode == MODE_OFF ? 0 : g_variable_refresh && mode == MODE_30_90 ? 2 : 1;
+    const uint32_t fps = 30 * (gens + 1);
+    const uint32_t paced = g_variable_refresh && gens != 0 ? fps : 0;
     static uint32_t previous = 0;
     if (fps != previous)
     {
@@ -596,7 +597,7 @@ static uint32_t apply_display_mode(int mode)
         __atomic_store_n(&g_paced_fps, paced, __ATOMIC_RELEASE);
         flog("/data/ps5-framegen-logs/ps5-worker.txt", "live: 30 -> %u, software cadence %u Hz\n", fps, paced);
     }
-    return fps == 90 ? 2 : 1;
+    return gens;
 }
 
 static void measure_refresh(int32_t handle)
@@ -609,7 +610,7 @@ static void measure_refresh(int32_t handle)
         g_vblank_ticks = vb;
     game_fps_read();
     const uint32_t gens = apply_display_mode(menu_mode_from_switches());
-    g_hold2 = !g_variable_refresh && hz > 115.0 && hz < 125.0;
+    g_hold2 = !g_variable_refresh && gens == 1 && hz > 115.0 && hz < 125.0;
     g_period_ticks = live_period(gens, g_vblank_ticks);
     g_gens = gens;
     /* the game's own rate for this period when we stop (interval = vblanks per real frame; VideoOut's rates go to 2) */
@@ -658,8 +659,12 @@ static void poll_live_switches(void)
     menu_poll();
     game_fps_read();
     const uint32_t want = apply_display_mode(g_ival[IT_MODE]);
+    const double hz = g_vblank_ticks ? (double)g_tsc_hz / (double)g_vblank_ticks : 0.0;
+    g_hold2 = !g_variable_refresh && want == 1 && hz > 115.0 && hz < 125.0;
     if (want != g_gens)
     {
+        if (g_gens == 0 && g_backend)
+            g_backend->Reset(); /* don't interpolate from the last frame shown before OFF */
         g_period_ticks = live_period(want, g_vblank_ticks);
         g_gens = want;
         g_gens_changes++;

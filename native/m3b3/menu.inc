@@ -328,7 +328,7 @@ struct mp_key
     const char *names[6];
 };
 static const mp_key MP_KEYS[] = {
-    {"mode", IT_MODE, {"30-60", "30-90-vrr"}},
+    {"mode", IT_MODE, {"30-60", "30-90-vrr", "off"}},
     {"generator", IT_GEN, {"motion", "lsfg", "fsr3", nullptr, nullptr}},
     {"sharpness", IT_RCAS, {"off", "low", "med", "high", nullptr}},
     {"color", IT_COLOR, {"off", "subtle", "vivid", "cinema", nullptr}},
@@ -774,6 +774,8 @@ static void menu_render_write(void)
 /* Mode from the frame-generation, frame-rate and 120 Hz switches */
 static int menu_mode_from_switches(void)
 {
+    if (flag_on("fg-off"))
+        return MODE_OFF;
     return flag_on("patch-vrr90") ? MODE_30_90 : MODE_30_60;
 }
 /* the rows' values from the switches as they are */
@@ -814,6 +816,7 @@ static void menu_read_switches(void)
 static void menu_write_switches(void)
 {
     flag_set("patch-vrr90", g_ival[IT_MODE] == MODE_30_90);
+    flag_set("fg-off", g_ival[IT_MODE] == MODE_OFF);
     const int gen = g_ival[IT_GEN];
 #if G6_FSR3
     flag_set("fsr3", gen == GEN_FSR3);
@@ -920,6 +923,12 @@ static bool menu_hz_apply(int32_t handle, bool configure, const char *when)
 static void menu_hz_bringup(int32_t handle)
 {
     g_hz_handle = handle;
+    if (menu_mode_from_switches() == MODE_OFF)
+    {
+        g_hz_applied = 0;
+        menu_hz_apply(handle, false, "OFF");
+        return;
+    }
     g_hz_applied = 1;
     if (menu_hz_apply(handle, true, "bring-up"))
     {

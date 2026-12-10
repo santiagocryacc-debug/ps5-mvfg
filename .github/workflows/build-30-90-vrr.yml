@@ -22,12 +22,6 @@ jobs:
           ref: 6ca7271e90ae0b7907d602fdd2543ba1796edfb6
           path: toolchain/PS5SX2
           persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          repository: ZiZc3/VI-Patch
-          ref: 2548ca1036265cd179309a7450ecc65d0f80fe24
-          path: toolchain/vi-patch
-          persist-credentials: false
       - name: Install the existing custom build toolchain
         run: |
           curl --fail --silent --show-error --location https://apt.llvm.org/llvm-snapshot.gpg.key |
@@ -53,19 +47,10 @@ jobs:
               raise SystemExit('The launcher must embed the complete newly built tester ELF exactly once')
           PY
           (cd native/auto && sha256sum ps5-fg-30-90-vrr.elf > ps5-fg-30-90-vrr.elf.sha256)
-      - name: Build the custom VI-Patch menu with quiet toggles
-        run: |
-          export PS5_PAYLOAD_SDK="$PWD/toolchain/ps5-payload-sdk"
-          export LLVM_CONFIG=/usr/lib/llvm-23/bin/llvm-config
-          python3 toolchain/prepare_vi_menu.py toolchain/vi-patch/src/patches.h
-          bash toolchain/vi-patch/src/build.sh
-          (cd toolchain/vi-patch/src && sha256sum vi-patch.elf > vi-patch.elf.sha256)
       - uses: actions/upload-artifact@v4
         with:
           name: sword-custom-30-90-vrr
           path: |
             native/auto/ps5-fg-30-90-vrr.elf
             native/auto/ps5-fg-30-90-vrr.elf.sha256
-            toolchain/vi-patch/src/vi-patch.elf
-            toolchain/vi-patch/src/vi-patch.elf.sha256
           if-no-files-found: error
