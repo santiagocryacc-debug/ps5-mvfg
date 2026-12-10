@@ -706,7 +706,20 @@ void main()
     }
     else if (visA && visB)
     {
-        if (dw <= blendThr)
+        // Sword V0.10 TEST 5J: when one sample crosses a shadow edge, use the sample whose brightness
+        // matches the real frames at this pixel. Keep the surface moving without blending two shadow positions.
+        const vec3 lumaWeights = vec3(0.299, 0.587, 0.114);
+        float referenceLuma = dot(u0, lumaWeights);
+        float errorA = abs(dot(cA, lumaWeights) - referenceLuma);
+        float errorB = abs(dot(cB, lumaWeights) - referenceLuma);
+        float largerError = max(errorA, errorB);
+        if (sameSurfO && du < 24.0 && dw > 20.0 && largerError > 20.0 &&
+            min(errorA, errorB) < 0.4 * largerError)
+        {
+            outRgb = errorA < errorB ? cA : cB;
+            dbg = 3;
+        }
+        else if (dw <= blendThr)
         {
             outRgb = mix(cA, cB, t);
             dbg = 2;
