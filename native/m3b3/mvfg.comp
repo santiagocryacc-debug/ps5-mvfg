@@ -80,9 +80,6 @@ uint slot_of(uint frame) { return frame % 3u; }
 const uint STALE = 0x80000000u;
 /* a slot whose frame starts a camera cut (HANDOFF item 55): tagged frame | CUT. Only B's tag is tested for it: the motion
  * from the frame before the cut to the cut frame is meaningless; the block after (A = the cut frame) is ordinary. */
-const uint DRIVE_TAG = 228u; // MOTION pass 7: travel cue and hysteresis from Sword TEST 5V.
-const uint DRIVE_HOLD = 45u;
-const float DRIVE_ON = 0.20;
 const uint CUT = 0x40000000u;
 /* the tags buffer (256 words): 0..15 upstream layout (0..2 snap slots, 3 HUD check, 4..8 HUD votes, 9 MOTION NaN/Inf,
  * 10 FSR3 NaN/Inf, 11 too-long MVs, 12..14 FSR3 frame tags / 13 Guard dref, 15 HUD hold counters); 16.. ours:
@@ -782,24 +779,6 @@ bool in_up_box(ivec2 q, bool money, bool bars, bool popup, bool phone, bool noti
            (phone && in_box(q, BOX_PHONE)) || (notif && in_box(q, BOX_NOTIF));
 }
 #if PASS == 7
-int drive_row(uint base, int x, float zp)
-{
-    int best = -1;
-    float be = 0.12;
-    for (int j = 0; j < 24; ++j)
-    {
-        const int y = int(float(pc.rh) * (0.50 + 0.02 * float(j)));
-        const float e = abs(metres(uintBitsToFloat(snap.px[base + uint(y) * RW + uint(x)].y)) / zp - 1.0);
-        if (e < be)
-        {
-            be = e;
-            best = y;
-        }
-    }
-    return best;
-}
-#endif
-#if PASS == 7
 void main()
 {
     /* phase 2: the UI masks' self-check (half_ 2, one group of 64; first 32 invocations do the work, 128 points each). */
@@ -923,72 +902,6 @@ void main()
     }
     if (gl_GlobalInvocationID.x != 0u || gl_GlobalInvocationID.y != 0u)
         return;
-    /* #230 (TEST 5V, 2026-12-08): is the player travelling over the ground? r18's shadow hold (pass 6) is for a shadow
-     * that moves over the surface it lies on - the chase camera's car at speed, its shadow not in the motion buffer.
-     * On foot nothing does that, and the same tests fired around the character (she stays put on the screen while
-     * the scene turns behind her): her outline came out doubled (idarius, #230; noshadowhold cleared it). The cue,
-     * once a block: ten pairs of points, each the same distance left and right of the frame's middle, in the row
-     * where the world is as far away as the player (drive_row: the ground beside her feet or the car's wheels, or a
-     * wall there). Travel along the view moves the two points of a pair apart or together: T = their vectors'
-     * difference x depth / their distance on the screen, whatever the field of view. Travel across the view moves
-     * both the same way against her own vector (depth / the focal length, taken as 0.6 of the width). A camera that
-     * turns around her - also at the stick's full speed, where the world 1 m beside her passes at 0.1 m a frame -
-     * moves the two points of a pair against each other in depth only, which cancels (the first try, single points
-     * by their own flow, read that as travel). Half of the pairs at DRIVE_ON or more in three blocks in a row -> the
-     * hold is on for the next DRIVE_HOLD blocks. The resolves take tags.tag[DRIVE_TAG]: the block (24 bits), the run
-     * of blocks with travel (2 bits), the latch (6 bits); a block without this pass (the HUD rules off) keeps the
-     * hold on, as before. /data/ps5-fg/switches/holdalways (bit 23) keeps it on everywhere. */
-    if ((pc.hud_mask & ARC_HUD) == 0u)
-    {
-        const uint was = tags.tag[DRIVE_TAG];
-        const bool cont = (was >> 8) == ((pc.seq - 1u) & 0xffffffu);
-        uint latch = cont ? was & 63u : 0u, run = cont ? (was >> 6) & 3u : 0u;
-        latch = latch > 0u ? latch - 1u : 0u;
-        uint nv = 0u, n24 = 0u;
-        float zp = 0.0;
-        if (tags.tag[slot_of(pc.seq)] == pc.seq)
-        {
-            const uint base = slot_of(pc.seq) * RN;
-            const uint prow = base + uint(float(pc.rh) * 0.62) * RW;
-            uint pi = prow + uint(float(pc.rw) * 0.44);
-            float pd = -1.0;
-            for (int j = 0; j < 5; ++j) /* the player: as the Guard and r18's rounds 5 / 6 find her */
-            {
-                const uint i = prow + uint(float(pc.rw) * (0.44 + 0.03 * float(j)));
-                const float d = uintBitsToFloat(snap.px[i].y);
-                if (d > pd)
-                {
-                    pd = d;
-                    pi = i;
-                }
-            }
-            const vec2 mp = unpackHalf2x16(snap.px[pi].x); /* (render px, as the points') */
-            const float lim = float(pc.rw) * float(pc.rw); /* longer: the sky's marker */
-            zp = metres(pd);
-            for (int k = 0; pd > 0.0 && dot(mp, mp) < lim && k < 10; ++k)
-            {
-                const int du = int(float(pc.rw) * (0.09 + 0.02 * float(k)));
-                const int xl = int(pc.rw) / 2 - du, xr = int(pc.rw) / 2 + du;
-                const int yl = drive_row(base, xl, zp), yr = drive_row(base, xr, zp);
-                if (yl < 0 || yr < 0)
-                    continue;
-                const uvec2 sl = snap.px[base + uint(yl) * RW + uint(xl)], sr = snap.px[base + uint(yr) * RW + uint(xr)];
-                const vec2 ml = unpackHalf2x16(sl.x), mr = unpackHalf2x16(sr.x);
-                if (dot(ml, ml) >= lim || dot(mr, mr) >= lim)
-                    continue;
-                const float z = 0.5 * (metres(uintBitsToFloat(sl.y)) + metres(uintBitsToFloat(sr.y)));
-                const float along = abs(mr.x - ml.x) * z / (2.0 * float(du));
-                const float across = abs(0.5 * (mr.x + ml.x) - mp.x) * z / (0.6 * float(pc.rw));
-                const float T = length(vec2(along, across));
-                nv++;
-                n24 += T >= DRIVE_ON ? 1u : 0u;
-            }
-            run = nv >= 3u && 2u * n24 >= nv ? min(run + 1u, 3u) : 0u;
-            if (run >= 3u)
-                latch = DRIVE_HOLD;
-        }
-        tags.tag[DRIVE_TAG] = ((pc.seq & 0xffffffu) << 8) | (run << 6) | latch;
-    }
     /* 2026-12-01: the hold counters (tags.tag[15], 6 bits per element) from the last block's votes, before they go.
      * Gate latching on actual center-screen motion so standing still over textured scenery never latches empty boxes. */
     {
@@ -1422,15 +1335,7 @@ void main()
      * the console's shader compiler takes. (A's depth is read without asking whether its snapshot is this block's:
      * after a camera cut that is one frame of the old rule.) */
     const bool passing = all(bvec3(!hole, v.z > 1.25 * depth_at(pc.seq, r), v.z > 1.25 * depth_at(prev, r)));
-    // TEST 5V / #230: only hold disputed road shadows when the camera is travelling with the car.
-    const uint driveCue = tags.tag[DRIVE_TAG];
-    const bool travelling = (driveCue >> 8) == (pc.seq & 0xffffffu) && (driveCue & 63u) != 0u;
-    const vec4 lone = visA ? cA : cB;
-    const float loneError = min(mx3(ad3(lone, a0)), mx3(ad3(lone, b0)));
-    if (travelling && p.y > (osz.y * 2) / 5 && !hudBoth && !nearhud && !rejA && !rejB && !passing &&
-        visA != visB && inA && inB && du < 24.0 && dot(m, m) > 4.0 && loneError > 25.0)
-        o = mix(a0, b0, pc.t);
-    else if (du < 3.0 && length(m) > 2.0 && !passing)
+    if (du < 3.0 && length(m) > 2.0 && !passing)
         o = (a0 + b0) * 0.5;
     /* overlays the game's vectors do not describe (the minimap's moving map, owner 2026-11-28; HUD markers): where
      * both warped samples are valid but clearly disagree while the same place barely changed, the same place wins.

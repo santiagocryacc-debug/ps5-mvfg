@@ -272,43 +272,6 @@ float max_cardinal_curr(ivec2 rm, float nCenter, ivec2 hiM)
     return max(nCenter, max(max(nR, nL), max(nD, nU)));
 }
 
-/* TEST 5S (from Aznracer's PR #145; one-warp ground re-light): the car's own shadow on the road with one warp -
- * that warp's road (it moves with the road's motion) at the real frames' brightness here (the shadow stays where the
- * car is). Instead of the real frames here, whose road stood still inside the shadow: a road joint torn at its edge, the
- * shadow "pulling away". lit_still: how screen-still the lighting at o is - the two real frames' local brightness (o
- * and 4 points 10 px away) the same: the player's car's own shadow, which stays put on the screen while the road under
- * it moves. 1 = still, 0 = it moves (tree shadows on the road, texture at speed). */
-float lit_still(ivec2 o, ivec2 hiPx)
-{
-    float la = 0.0, lb = 0.0;
-    for (int k = 0; k < 5; k++)
-    {
-        ivec2 d = ivec2(k == 1 ? 10 : (k == 2 ? -10 : 0), k == 3 ? 10 : (k == 4 ? -10 : 0));
-        ivec2 q = clamp(o + d, ivec2(0), hiPx);
-        la += dot(fetch_col(frameA, q, hiPx).rgb, vec3(0.299, 0.587, 0.114));
-        lb += dot(fetch_col(frameB, q, hiPx).rgb, vec3(0.299, 0.587, 0.114));
-    }
-    return 1.0 - smoothstep(0.06, 0.14, abs(la - lb) / (max(la, lb) + 40.0));
-}
-
-/* base re-lit to the real frames' brightness around o: 9 points (o, 4 at 6 px, 4 diagonal at 4 px - with 4 the ratio
- * from moving road texture shimmered under the car's rear), ratio clamped to 0.25..3 (a dark car's shadow on sunlit
- * asphalt needs the low end) */
-vec3 shade_mix(vec3 base, ivec2 o, vec3 u0, float t, float wB, vec2 qA, vec2 qB, vec2 invFsz, ivec2 hiPx)
-{
-    float lu = dot(u0, vec3(0.299, 0.587, 0.114)), lw = dot(base, vec3(0.299, 0.587, 0.114));
-    for (int k = 0; k < 8; k++)
-    {
-        vec2 d = k < 4 ? vec2(k == 0 ? 6.0 : (k == 1 ? -6.0 : 0.0), k == 2 ? 6.0 : (k == 3 ? -6.0 : 0.0))
-                       : vec2((k & 1) == 0 ? 4.0 : -4.0, k < 6 ? 4.0 : -4.0);
-        ivec2 q = clamp(o + ivec2(d), ivec2(0), hiPx);
-        lu += dot(mix(fetch_col(frameA, q, hiPx).rgb, fetch_col(frameB, q, hiPx).rgb, t), vec3(0.299, 0.587, 0.114));
-        lw += dot(mix(sample_col(frameA, qA + d, invFsz, hiPx).rgb, sample_col(frameB, qB + d, invFsz, hiPx).rgb, wB),
-                  vec3(0.299, 0.587, 0.114));
-    }
-    return base * clamp((lu + 10.0) / (lw + 10.0), 0.25, 3.0);
-}
-
 bool same_surface_z(float zA0, float zB0, float zP)
 {
     if (zP > 150.0 && zA0 > 150.0 && zB0 > 150.0)
@@ -508,7 +471,7 @@ void main()
     float zB0 = to_z(dmB0.z);
     float zA0 = to_z(dmA0.z);
 
-    // TEST 5S / #145: recover the road from both real frames where the car uncovered it.
+    // TEST 5S / PR #145: recover road uncovered behind the car from both real frames.
     bool roadRecovered = false;
     if (hole)
     {
@@ -754,13 +717,6 @@ void main()
         outRgb = near0;
         dbg = 13;
     }
-    else if (visA != visB && inA && inB && sameSurfO && zP < 30.0 && m2 > 4.0 && du < 24.0 &&
-             min(max3(abs((visA ? cA : cB) - pxA0.rgb)), max3(abs((visA ? cA : cB) - pxB0.rgb))) > 25.0)
-    {
-        // TEST 5S: the single valid warp disagrees with both real samples on a stable surface.
-        outRgb = u0;
-        dbg = 12;
-    }
     else if (visA && visB)
     {
         // Sword V0.10 TEST 5J: when one sample crosses a shadow edge, use the sample whose brightness
@@ -894,15 +850,6 @@ void main()
             outRgb = holdCol;
             dbg = 12;
         }
-    }
-
-    // Re-light the road sample only when the local lighting stays in place in the real frames.
-    if ((dbg == 6 || dbg == 8) && inA && inB && sameSurfO && zP < 30.0 && m2 > 16.0 &&
-        o.y > int(pc.h) * 2 / 5 && max3(abs(outRgb - u0)) > 12.0)
-    {
-        float strength = lit_still(o, hiPx);
-        if (strength > 0.0)
-            outRgb = mix(outRgb, shade_mix(outRgb, o, u0, t, dbg == 6 ? 0.0 : 1.0, qA, qB, invFsz, hiPx), strength);
     }
 
     if (hudOn)
