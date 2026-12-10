@@ -922,8 +922,7 @@ static void menu_write_switches(void)
 extern "C" int32_t sceVideoOutIsOutputSupported(int32_t handle, uint32_t request, const void *, const void *,
                                                 const void *);
 extern "C" int32_t sceVideoOutConfigureOutput(int32_t handle, uint32_t request, const void *, const void *, const void *);
-extern "C" int32_t sceKernelDlsym(int32_t, const char *, void **);
-extern "C" int32_t sceKernelGetModuleList(int32_t *, size_t, size_t *);
+extern "C" __attribute__((weak)) int32_t sceVideoOutVrrUnpegFromFixedRate(int32_t handle);
 #define MENU_OUT_120HZ 15u
 static int32_t g_hz_handle = -1;
 static uint64_t g_hz_remeasure_t = 0;
@@ -964,25 +963,12 @@ static void menu_hz_bringup(int32_t handle)
         g_hz_remeasure_t = tsc() + NS_TO_TSC(5000000000ull); /* and once more later, in case it took longer */
         if (flag_on("patch-vrr90"))
         {
-            int32_t modules[256];
-            size_t module_count = 0;
-            void *symbol = nullptr;
-            const int32_t listed = sceKernelGetModuleList(modules, sizeof(modules) / sizeof(modules[0]), &module_count);
-            if (listed == 0)
-                for (size_t i = 0; i < module_count && i < sizeof(modules) / sizeof(modules[0]); i++)
-                {
-                    void *candidate = nullptr;
-                    if (sceKernelDlsym(modules[i], "sceVideoOutVrrUnpegFromFixedRate", &candidate) == 0 && candidate)
-                    {
-                        symbol = candidate;
-                        break;
-                    }
-                }
-            const int32_t rc = symbol ? reinterpret_cast<int32_t (*)(int32_t)>(symbol)(handle) : -1;
+            const bool available = sceVideoOutVrrUnpegFromFixedRate != nullptr;
+            const int32_t rc = available ? sceVideoOutVrrUnpegFromFixedRate(handle) : -1;
             g_vrr90 = rc == 0 || (uint32_t)rc == 0x8029001cu;
             flog("/data/ps5-framegen-logs/ps5-worker.txt",
-                 "30 -> 90 VRR: modules %#x, export %s, VideoOut %#x, %s\n", (unsigned)listed,
-                 symbol ? "found" : "missing", (unsigned)rc,
+                 "30 -> 90 VRR: VideoOut import %s, result %#x, %s\n",
+                 available ? "available" : "missing", (unsigned)rc,
                  g_vrr90 ? "90 fps presentation target armed" : "falling back to 30 -> 60");
             if (g_vrr90)
                 g_hz_remeasure_t = 0;

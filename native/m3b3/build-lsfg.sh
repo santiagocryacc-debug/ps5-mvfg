@@ -64,6 +64,20 @@ done
 # STUB_DIR: the import stubs (default the SDK's); EXTRA_LIBS: more inputs for the pie link (e.g. libps5platform.a
 # when the tooling's app_crt calls ps5_fp_ieee). Both for building against an SDK without the AGC stubs.
 STUB_DIR=${STUB_DIR:-$SDK/target/lib}
+# The older SDK lacks the optional public VideoOut VRR import. Recreate its
+# link-only stub with the same SONAME, retaining the SDK's other exports.
+VRR_STUB_DIR="$O/videoout-stubs"
+mkdir -p "$VRR_STUB_DIR"
+for stub in "$STUB_DIR"/*.so; do
+  [ "${stub##*/}" = libSceVideoOut.so ] || ln -sf "$(realpath "$stub")" "$VRR_STUB_DIR/${stub##*/}"
+done
+{
+  llvm-nm --dynamic --defined-only --just-symbol-name "$STUB_DIR/libSceVideoOut.so"
+  printf '%s\n' sceVideoOutVrrUnpegFromFixedRate
+} | sort -u | awk '{ print ".globl " $1 "\n.type " $1 ",@function\n" $1 ":" }' > "$O/videoout-exports.S"
+sh "$CC" -c "$O/videoout-exports.S" -o "$O/videoout-exports.o"
+"$LLD" -m elf_x86_64 -shared -soname libSceVideoOut.sprx -o "$VRR_STUB_DIR/libSceVideoOut.so" "$O/videoout-exports.o"
+STUB_DIR="$VRR_STUB_DIR"
 STUBS=$(find "$STUB_DIR" -maxdepth 1 -name '*.so' ! -name 'libScePosixForWebKit.so' ! -name 'libSceGLSlimVSH.so' | sort)
 # shellcheck disable=SC2086
 # LLD_EXTRA: newer lld (>= 19) keeps undefined weak symbols as dynamic imports; the module needs lld 18's behaviour
@@ -84,6 +98,8 @@ STUBS=$(find "$STUB_DIR" -maxdepth 1 -name '*.so' ! -name 'libScePosixForWebKit.
   --as-needed $STUBS -L "$SDK/target/lib" \
   "$SDK/target/lib/libc++.a" "$SDK/target/lib/libc++abi.a" \
   "$SDK/target/lib/libunwind.a" ${EXTRA_LIBS:-} "$SDK/target/lib/libc.a" -lpthread
+llvm-readelf --dyn-syms --wide "$O/llvm-pie.elf" > "$O/module-imports.txt"
+grep -E 'WEAK.*UND.*sceVideoOutVrrUnpegFromFixedRate' "$O/module-imports.txt"
 
 echo "=== native link ==="
 "$TOOL" link --in "$O/llvm-pie.elf" --out "$O/mod-native.elf" \

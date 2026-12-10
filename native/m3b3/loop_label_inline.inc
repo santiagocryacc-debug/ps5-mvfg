@@ -78,6 +78,8 @@ static uint32_t g_gens_auto = 1;
 static volatile bool g_hold2 = false;
 static bool g_vrr90 = false;
 static uint64_t g_vrr90_last = 0;
+static uint64_t g_vrr90_sample_start = 0;
+static unsigned g_vrr90_submits = 0;
 static uint64_t g_hold2_changes = 0;
 static int g_launch_mode = -1; /* the Mode row at the first poll: the launch's (our frame-rate patch or not) */
 static uint64_t g_gens_changes = 0;
@@ -324,7 +326,18 @@ static int32_t flip_retry(int32_t handle, int32_t index, int32_t mode, int64_t a
         rc = sceVideoOutSubmitFlip(handle, index, mode, arg);
     }
     if (g_vrr90 && rc == 0)
+    {
         g_vrr90_last = tsc();
+        if (g_vrr90_sample_start == 0)
+            g_vrr90_sample_start = g_vrr90_last;
+        else if (++g_vrr90_submits == 270)
+        {
+            const double rate = (double)g_vrr90_submits * g_tsc_hz / (g_vrr90_last - g_vrr90_sample_start);
+            flog("/data/ps5-framegen-logs/ps5-worker.txt", "30 -> 90 VRR: accepted flips %.2f fps (software)\n", rate);
+            g_vrr90_sample_start = g_vrr90_last;
+            g_vrr90_submits = 0;
+        }
+    }
     return rc;
 }
 
