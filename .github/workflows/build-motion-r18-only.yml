@@ -1,0 +1,86 @@
+name: Build Sword v0.9 C7B3 plus selective MOTION r18
+
+on:
+  push:
+    branches: [codex/sword-v09-motion-r18-only]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify the exact C7B3 source base and scope
+        run: |
+          test "$(git rev-parse HEAD^)" = 75c255c57c646c571abce4733da66d6f19fa8c1b
+          python3 - <<'PY'
+          import subprocess
+          changed = subprocess.check_output(['git', 'diff', '--name-only', 'HEAD^', 'HEAD'], text=True).splitlines()
+          assert all(p == 'native/m3b3/mvfg.comp' or p.startswith('toolchain/motion-r18-only/') or p == '.github/workflows/build-motion-r18-only.yml' for p in changed), changed
+          PY
+      - uses: actions/checkout@v4
+        with:
+          repository: Swordpdf/PS5SX2
+          ref: 6ca7271e90ae0b7907d602fdd2543ba1796edfb6
+          path: toolchain/PS5SX2
+          persist-credentials: false
+      - name: Download the verified original launcher
+        uses: actions/download-artifact@v4
+        with:
+          name: sword-custom-30-90-vrr
+          run-id: 48515816256
+          github-token: ${{ github.token }}
+          path: work/baseline
+      - name: Install the existing build toolchain
+        run: |
+          curl --fail --silent --show-error --location https://apt.llvm.org/llvm-snapshot.gpg.key |
+            gpg --dearmor | sudo tee /usr/share/keyrings/llvm-archive-keyring.gpg >/dev/null
+          echo 'deb [signed-by=/usr/share/keyrings/llvm-archive-keyring.gpg] https://apt.llvm.org/noble/ llvm-toolchain-noble-23 main' |
+            sudo tee /etc/apt/sources.list.d/llvm23.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y clang-23 lld-23 llvm-23 spirv-tools zlib1g-dev libvulkan-dev mesa-vulkan-drivers
+          echo /usr/lib/llvm-23/bin >> "$GITHUB_PATH"
+      - name: Assemble and verify the single-module change
+        run: |
+          node toolchain/motion-r18-only/prepare.cjs prepare work/baseline/ps5-fg-30-90-vrr.elf
+          bash native/m3b3/check_spv_headers.sh
+      - name: Execute production MOTION SPIR-V comparison fixtures
+        run: |
+          set -euo pipefail
+          clang++ -std=c++20 -O2 toolchain/motion-r18-only/tests/motion_test.cpp -lvulkan -o work/motion-test
+          export VK_ICD_FILENAMES="$(find /usr/share/vulkan/icd.d -name '*lvp*json' -print -quit)"
+          test -n "$VK_ICD_FILENAMES"
+          work/motion-test toolchain/motion-r18-only/tests/base-motion-6.spv toolchain/motion-r18-only/tests/first-motion-6.spv toolchain/motion-r18-only/spirv/motion-6.spv | tee work/motion-regression.jsonl
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          cases = [json.loads(line) for line in Path('work/motion-regression.jsonl').read_text().splitlines()]
+          assert len(cases) == 15 and all(c['pass'] for c in cases), cases
+          PY
+      - name: Compile the module, payload and original launcher
+        run: |
+          bash toolchain/setup.sh
+          bash toolchain/motion-r18-only/build.sh
+      - name: Verify final ELF and package artifacts
+        run: |
+          mkdir -p dist
+          cp native/auto/Sword-v0.9-MOTION-R18.elf dist/
+          node toolchain/motion-r18-only/prepare.cjs check-elf work/baseline/ps5-fg-30-90-vrr.elf dist/Sword-v0.9-MOTION-R18.elf
+          cp work/motion-regression.jsonl dist/
+          cp toolchain/module-build.log dist/
+          git rev-parse HEAD > dist/source-commit.txt
+          (cd dist && sha256sum *.elf > SHA256SUMS.txt)
+          file dist/*.elf
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sword-v0.9-C7B3-MOTION-R18
+          path: dist/
+          if-no-files-found: error
