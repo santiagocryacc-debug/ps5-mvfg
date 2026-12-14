@@ -16,14 +16,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 0
           persist-credentials: false
       - name: Verify the exact C7B3 source base and scope
         run: |
-          test "$(git rev-parse HEAD^)" = 75c255c57c646c571abce4733da66d6f19fa8c1b
+          git merge-base --is-ancestor 75c255c57c646c571abce4733da66d6f19fa8c1b HEAD
           python3 - <<'PY'
           import subprocess
-          changed = subprocess.check_output(['git', 'diff', '--name-only', 'HEAD^', 'HEAD'], text=True).splitlines()
+          changed = subprocess.check_output(['git', 'diff', '--name-only', '75c255c57c646c571abce4733da66d6f19fa8c1b', 'HEAD'], text=True).splitlines()
           assert all(p == 'native/m3b3/mvfg.comp' or p.startswith('toolchain/motion-r18-only/') or p == '.github/workflows/build-motion-r18-only.yml' for p in changed), changed
           PY
       - uses: actions/checkout@v4

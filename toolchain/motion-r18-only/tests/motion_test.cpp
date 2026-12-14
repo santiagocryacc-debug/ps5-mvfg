@@ -108,7 +108,7 @@ Scene scene(int kind){
   if(body(px,py,250))a=35;if(body(px,py,256))b=35;
   float alphaA=0,alphaB=0;
   if(kind>=3&&kind<=5&&x>=220&&x<290&&y>=392&&y<408){a=kind==4?145:241;b=kind==4?180:230;if(kind!=5){alphaA=kind==4?115:255;alphaB=kind==4?64:255;}}
-  if(kind==6&&x>=230&&x<305&&y>=337&&y<362){a=245;alphaA=255;}
+  if(kind==6&&x>=218&&x<320&&y>=337&&y<362){a=245;alphaA=255;}
   s.a[y*W+x]={a/255,a/255,a/255,alphaA/255};s.b[y*W+x]={b/255,b/255,b/255,alphaB/255};
   s.expected[y*W+x]=uint8_t(std::lround((180+grain(px+9,py-50,amp))*(1-.65f*shade(px,py,253))));
  }
@@ -127,7 +127,7 @@ Scene scene(int kind){
  }
  if(kind==3||kind==4)s.flags=1;
  if(kind==5){s.flags=512;mask_rect(s,0,220,392,290,408);mask_rect(s,1,220,392,290,408);}
- if(kind==6){s.flags=512;mask_rect(s,0,230,337,305,362);}
+ if(kind==6){s.flags=512;mask_rect(s,0,218,337,320,362);}
  if(kind==8)s.flags=2;
  if(kind==10)s.flags=8;
  if(kind==11)s.tags[1]=10|0x40000000u;

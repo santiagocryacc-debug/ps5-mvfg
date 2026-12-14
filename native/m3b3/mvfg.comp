@@ -1341,6 +1341,7 @@ void main()
     if (!hdr() && visA != visB && !hudBoth && !rejA && !rejB && !nearhud && !passing &&
         length(m) > 2.0 && tags.tag[slot_of(prev)] == prev &&
         !(exact && (uim(prev, p) || uim(pc.seq, p))) &&
+        !(exact && ((inA && uim_at(prev, qA)) || (inB && uim_at(pc.seq, qB)))) &&
         !(marks && (tch(a0.a) || tch(b0.a))))
     {
         const uint crow = slot_of(pc.seq) * RN + uint(float(pc.rh) * 0.62) * RW;
@@ -1387,8 +1388,12 @@ void main()
                                     all(greaterThanEqual(holdB, vec2(0.0))) && all(lessThan(holdB, fsz));
                 if (dot(carMotion, carMotion) < 4096.0 && inHold &&
                     !(exact && (uim_at(prev, holdA) || uim_at(pc.seq, holdB))))
-                    o = 255.0 * mix(textureLod(frameA, holdA / fsz, 0.0),
-                                    textureLod(frameB, holdB / fsz, 0.0), pc.t);
+                {
+                    const vec4 heldA = 255.0 * textureLod(frameA, holdA / fsz, 0.0);
+                    const vec4 heldB = 255.0 * textureLod(frameB, holdB / fsz, 0.0);
+                    if (!(marks && (tch(heldA.a) || tch(heldB.a))))
+                        o = mix(heldA, heldB, pc.t);
+                }
             }
         }
     }
