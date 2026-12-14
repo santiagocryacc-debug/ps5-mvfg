@@ -1353,8 +1353,9 @@ void main()
      * this pass, frame k rebuilt from k-1 and k+1, ten daylight chase-camera sets, 720p render): the error under the
      * bumper 8.1 -> 4.3 (exact UI masks; 8.4 -> 5.3 on the alpha rules), its pixels off by more than 40 4.9 -> 1.2 %,
      * the car's box 2.6 -> 2.2; four older driving sets unchanged (5.69 -> 5.68). */
-    const bool r17on = visA && visB;
-    const bool r18on = visA != visB;
+    const bool r17on = false; /* preserve C7B3 when both samples are visible */
+    const bool r18on = all(bvec4(visA != visB, !hdr(), tags.tag[slot_of(prev)] == prev, carD > 0.0)) &&
+                       depth_at(pc.seq, r) >= 0.5 * carD;
     if ((r17on || r18on) && !holdSourceUI && !passing && !hudBoth && !rejA && !rejB && !nearhud && length(m) > 2.0)
     {
         const vec4 pa = fetch(frameA, p), pb = fetch(frameB, p);
@@ -1409,7 +1410,7 @@ void main()
      * samples half way (A at c + m/2, B at c - m/2), the 4-tap means of round 2 - either sample's mean unlike the
      * other, or both unlike the place's own while the place is still. Near the player only (within twice the car's
      * distance: the shadow is on the ground beside it). */
-    if (!tReject && !holdSourceUI && !passing && !hdr() && !hudBoth && !rejA && !rejB && !nearhud)
+    if (r18on && !tReject && !holdSourceUI && !passing && !hdr() && !hudBoth && !rejA && !rejB && !nearhud)
     {
         const uint ri = slot_of(pc.seq) * RN + uint(r.y) * RW + uint(r.x);
         const vec2 m5 = unpackHalf2x16(snap.px[ri].x) * pc.s;

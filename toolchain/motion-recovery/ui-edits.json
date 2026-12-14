@@ -25,6 +25,14 @@
   ],
   [
     "if (!tReject && !passing && !hdr() && !hudBoth",
-    "if (!tReject && !holdSourceUI && !passing && !hdr() && !hudBoth"
+    "if (r18on && !tReject && !holdSourceUI && !passing && !hdr() && !hudBoth"
+  ],
+  [
+    "const bool r17on = visA && visB;",
+    "const bool r17on = false; /* preserve C7B3 when both samples are visible */"
+  ],
+  [
+    "const bool r18on = visA != visB;",
+    "const bool r18on = all(bvec4(visA != visB, !hdr(), tags.tag[slot_of(prev)] == prev, carD > 0.0)) &&\n                       depth_at(pc.seq, r) >= 0.5 * carD;"
   ]
 ]

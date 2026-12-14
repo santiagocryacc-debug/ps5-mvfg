@@ -144,7 +144,7 @@ int main(int argc,char**argv){
   for(int kind=0;kind<15;kind++){auto s=scene(kind);auto base=context.run(argv[1],s),first=context.run(argv[2],s),candidate=context.run(argv[3],s);
    if(kind<=1){double eb=error(base,s),ef=error(first,s),ec=error(candidate,s);bool ok=control?(candidate==first):(ec<eb);passed&=ok;std::cout<<"{\"case\":\""<<names[kind]<<"\",\"base_shadow_mae\":"<<eb<<",\"first_shadow_hold_mae\":"<<ef<<",\"candidate_shadow_mae\":"<<ec<<",\"pass\":"<<(ok?"true":"false")<<"}\n";}
    else{int x0=220,y0=392,x1=290,y1=408;if(kind==2){x0=32;y0=32;x1=W-32;y1=H-32;}if(kind==8||kind==10||kind==11||kind==12||kind==13||kind==14){x0=y0=0;x1=W;y1=H;}
-    int diff=differences(base,candidate,x0,y0,x1,y1);bool required=kind==2||kind==3||kind==4||kind==5||kind==6||kind==7||kind==10||kind==11||kind==12||kind==14;bool ok=control?(candidate==first):(!required||diff==0);passed&=ok;std::cout<<"{\"case\":\""<<names[kind]<<"\",\"pixels_changed_from_C7B3\":"<<diff<<",\"required_C7B3_equality\":"<<((!control&&required)?"true":"false")<<",\"first_shadow_hold_pixels_changed\":"<<differences(base,first,x0,y0,x1,y1)<<",\"pass\":"<<(ok?"true":"false")<<"}\n";}
+    int diff=differences(base,candidate,x0,y0,x1,y1);bool required=true;bool ok=control?(candidate==first):(diff==0);passed&=ok;std::cout<<"{\"case\":\""<<names[kind]<<"\",\"pixels_changed_from_C7B3\":"<<diff<<",\"required_C7B3_equality\":"<<((!control&&required)?"true":"false")<<",\"first_shadow_hold_pixels_changed\":"<<differences(base,first,x0,y0,x1,y1)<<",\"pass\":"<<(ok?"true":"false")<<"}\n";}
   }return passed?0:1;
  }catch(const std::exception& e){std::cerr<<e.what()<<"\n";return 2;}
 }

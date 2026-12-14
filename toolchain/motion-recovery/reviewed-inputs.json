@@ -121,8 +121,8 @@
       ]
     },
     "ui": {
-      "source_sha256": "f5fbf6971355778d325cc19ca18498dc2b4ba056b40d1dc46716ad7a6b36a7e7",
-      "motion6_sha256": "b41e114509845fa2803aaa8105befb66067646db13b421ec0f4d9a4eb8eee7ca",
+      "source_sha256": "0bd72a87cdab6bc01f3db0917af23b3eea78f0134ea891f3066f818f6e6dfc98",
+      "motion6_sha256": "72a39dca30f01df11cc7d3be90cab87a766a93200fa59527768940a7701fce14",
       "modules": [
         {
           "pass": 0,
@@ -174,8 +174,8 @@
         },
         {
           "pass": 6,
-          "bytes": 109036,
-          "sha256": "b41e114509845fa2803aaa8105befb66067646db13b421ec0f4d9a4eb8eee7ca",
+          "bytes": 109496,
+          "sha256": "72a39dca30f01df11cc7d3be90cab87a766a93200fa59527768940a7701fce14",
           "changed": true,
           "validated": true,
           "interface_equal": true
