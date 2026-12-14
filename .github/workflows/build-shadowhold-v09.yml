@@ -1,0 +1,82 @@
+name: Build Sword v0.9 FSR3 shadow guard
+
+on:
+  push:
+    branches: [codex/sword-v09-fsr3-shadow-guard]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify exact source base and allowed changes
+        run: |
+          test "$(git rev-parse HEAD^)" = 75c255c57c646c571abce4733da66d6f19fa8c1b
+          python3 - <<'PY'
+          import subprocess
+          changed = subprocess.check_output(['git', 'diff', '--name-only', 'HEAD^', 'HEAD'], text=True).splitlines()
+          allowed_sources = {'native/m3b3/mvfg.comp', 'native/m3b3/fsr3/fi_resolve.comp'}
+          assert all(p in allowed_sources or p.startswith('toolchain/shadowhold-v09/') or p == '.github/workflows/build-shadowhold-v09.yml' for p in changed), changed
+          PY
+      - uses: actions/checkout@v4
+        with:
+          repository: Swordpdf/PS5SX2
+          ref: 6ca7271e90ae0b7907d602fdd2543ba1796edfb6
+          path: toolchain/PS5SX2
+          persist-credentials: false
+      - name: Download the verified baseline launcher
+        uses: actions/download-artifact@v4
+        with:
+          name: sword-custom-30-90-vrr
+          run-id: 48515816256
+          github-token: ${{ github.token }}
+          path: work/baseline
+      - name: Install the base build toolchain
+        run: |
+          curl --fail --silent --show-error --location https://apt.llvm.org/llvm-snapshot.gpg.key |
+            gpg --dearmor | sudo tee /usr/share/keyrings/llvm-archive-keyring.gpg >/dev/null
+          echo 'deb [signed-by=/usr/share/keyrings/llvm-archive-keyring.gpg] https://apt.llvm.org/noble/ llvm-toolchain-noble-23 main' |
+            sudo tee /etc/apt/sources.list.d/llvm23.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y clang-23 lld-23 llvm-23 spirv-tools zlib1g-dev libvulkan-dev mesa-vulkan-drivers
+          echo /usr/lib/llvm-23/bin >> "$GITHUB_PATH"
+      - name: Verify the reviewed inputs and assemble headers
+        run: |
+          python3 toolchain/shadowhold-v09/prepare.py prepare work/baseline/ps5-fg-30-90-vrr.elf
+          bash native/m3b3/check_spv_headers.sh
+      - name: Execute resolve regression fixtures on Vulkan CPU
+        run: |
+          clang++ -std=c++20 -O2 toolchain/shadowhold-v09/tests/resolve_test.cpp -lvulkan -o work/resolve-test
+          export VK_ICD_FILENAMES="$(find /usr/share/vulkan/icd.d -name '*lvp*json' -print -quit)"
+          test -n "$VK_ICD_FILENAMES"
+          work/resolve-test toolchain/shadowhold-v09/tests/base-resolve.spv toolchain/shadowhold-v09/tests/current-resolve.spv toolchain/shadowhold-v09/spirv/fsr3-15.spv | tee work/resolve-regression.jsonl
+      - name: Compile the module, payload and launcher
+        if: success()
+        run: |
+          bash toolchain/setup.sh
+          bash toolchain/shadowhold-v09/build.sh
+      - name: Verify the executable and package outputs
+        run: |
+          mkdir -p dist
+          cp native/auto/Sword-v0.9-Shadow-Fix.elf dist/
+          python3 toolchain/shadowhold-v09/prepare.py check-elf work/baseline/ps5-fg-30-90-vrr.elf dist/Sword-v0.9-Shadow-Fix.elf
+          cp native/one/ps5-fg-tester.elf dist/Sword-v0.9-Shadow-Fix-tester.elf
+          cp toolchain/module-build.log dist/
+          cp work/resolve-regression.jsonl dist/
+          git rev-parse HEAD > dist/source-commit.txt
+          (cd dist && sha256sum *.elf > SHA256SUMS.txt)
+          file dist/*.elf
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sword-v0.9-Shadow-Fix-FSR3-Guard
+          path: dist/
+          if-no-files-found: error

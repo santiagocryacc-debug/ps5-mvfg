@@ -272,6 +272,64 @@ float max_cardinal_curr(ivec2 rm, float nCenter, ivec2 hiM)
     return max(nCenter, max(max(nR, nL), max(nD, nU)));
 }
 
+#if HW_HDR
+/* SDR r18: four filtered taps, as MOTION's rounds 2/4/6. Keep unpacked HDR on its
+ * existing per-pixel path; the added tests are only used with SDR buffers. */
+vec3 shadow_mean(sampler2D frame, vec2 q, vec2 invFsz, ivec2 hiPx)
+{
+    vec3 sum = vec3(0.0);
+    for (int k = 0; k < 4; ++k)
+    {
+        vec2 d = vec2((k & 1) != 0 ? 8.0 : -8.0, (k & 2) != 0 ? 8.0 : -8.0);
+        sum += sample_col(frame, q + d, invFsz, hiPx).rgb;
+    }
+    return 0.25 * sum;
+}
+
+/* Same five anchor positions as MOTION. FSR3 stores nearness logarithmically
+ * and vectors in output pixels: compare distances in metres, with no extra MV scale. */
+vec4 shadow_anchor(ivec2 hiM, out bool wideObject)
+{
+    vec4 best = vec4(0.0);
+    for (int j = 0; j < 5; ++j)
+    {
+        vec2 q = vec2(float(pc.w) * (0.44 + 0.03 * float(j)), float(pc.h) * 0.62);
+        vec4 candidate = texelFetch(dmCurr, to_m720(q, hiM), 0);
+        if (candidate.z > best.z)
+            best = candidate;
+    }
+    int coherentCount = 0;
+    float bestZ = to_z(best.z);
+    for (int j = 0; j < 5; ++j)
+    {
+        vec2 q = vec2(float(pc.w) * (0.44 + 0.03 * float(j)), float(pc.h) * 0.62);
+        vec4 candidate = texelFetch(dmCurr, to_m720(q, hiM), 0);
+        float z = to_z(candidate.z);
+        vec2 relativeMotion = candidate.xy - best.xy;
+        if (z <= bestZ * 1.20 + 0.10 && dot(relativeMotion, relativeMotion) < 64.0)
+            coherentCount++;
+    }
+    wideObject = coherentCount >= 3;
+    return best;
+}
+
+/* The hold must not revive a fringe that the normal resolve rejected. Check both
+ * depth extrema across the complete +/-8 px mean footprint, not only the centre. */
+bool shadow_surface(texture2D depthHistory, vec2 q, float zRef, ivec2 hiM)
+{
+    for (int k = 0; k < 5; ++k)
+    {
+        vec2 d = k == 0 ? vec2(0.0) :
+            vec2((k & 1) != 0 ? 8.0 : -8.0, (k & 2) != 0 ? 8.0 : -8.0);
+        vec4 sampleDepth = texelFetch(depthHistory, to_m720(q + d, hiM), 0);
+        float nearZ = to_z(sampleDepth.z), farZ = to_z(sampleDepth.w);
+        if (nearZ < zRef * 0.88 - 0.08 || farZ > zRef * 1.12 + 0.15)
+            return false;
+    }
+    return true;
+}
+#endif
+
 bool same_surface_z(float zA0, float zB0, float zP)
 {
     if (zP > 150.0 && zA0 > 150.0 && zB0 > 150.0)
@@ -711,11 +769,127 @@ void main()
     float snapThr  = is_10bit() ? 44.0 : 52.0;
     float ofMaxDiff = is_10bit() ? 9.0 : 12.0;
 
+    /* Shadow Hold (PR #145):
+     * MOTION's shadow hold, mvfg.comp r17 / r18. The pixel itself stays put in A and B (under 24) while what was warped
+     * onto it is unlike it: both samples unlike each other (r17), or the lone visible one unlike the pixel in A and in
+     * B (r18) - the road's motion carried onto the car's shadow, which is not in the motion vectors. Such a pixel is
+     * held: A and B crossfaded by t. SDR additionally uses MOTION's filtered means
+     * and a sane nearby player's vector to align the held samples below.
+     * Preserve recovered road and the base resolve's depth-silhouette protection. */
+    bool tHeld = false;
+#if HW_HDR
+    bool followShadow = false;
+    bool sdrShadowArea = is_10bit(); /* HDR retains its existing per-pixel path. */
+    vec2 shadowMotion = vec2(0.0);
+    if (!is_10bit() && !roadRecovered && hasPrevDepth && !mvCorruptPrv && sameSurfO &&
+        !hudBoth && !panelA && !panelB && !haloA && !haloB && inA && inB &&
+        o.y > int(pc.h) * 2 / 5)
+    {
+        bool wideObject;
+        vec4 anchor = shadow_anchor(hiM, wideObject);
+        float anchorZ = to_z(anchor.z);
+        float anchorM2 = dot(anchor.xy, anchor.xy);
+        /* Only continuous ground behind a wide coherent foreground object. The
+         * object itself and its thin silhouettes keep the original FSR3 resolve. */
+        bool ground = wideObject && anchor.z > 0.0 && anchorZ < 30.0 &&
+                      min(zA0, zB0) > 1.04 * anchorZ + 0.05 &&
+                      max(zA0, zB0) <= 2.0 * anchorZ + 0.05;
+        if (ground && !any(isnan(anchor.xy)) && !any(isinf(anchor.xy)) && anchorM2 < 4096.0 &&
+            shadow_surface(dmPrev, c, zP, hiM) && shadow_surface(dmCurr, c, zP, hiM) &&
+            shadow_surface(dmPrev, qA, zP, hiM) && shadow_surface(dmCurr, qB, zP, hiM))
+        {
+            sdrShadowArea = true;
+            followShadow = true;
+            shadowMotion = anchor.xy;
+        }
+    }
+    if (sdrShadowArea && !roadRecovered && hasPrevDepth && !mvCorruptPrv && sameSurfO &&
+        !hudBoth && !panelA && !panelB && (visA || visB) && m2 > 4.0 && du < 24.0)
+#else
+    if (!roadRecovered && hasPrevDepth && !mvCorruptPrv && sameSurfO &&
+        !hudBoth && !panelA && !panelB && (visA || visB) && m2 > 4.0 && du < 24.0)
+#endif
+    {
+        float tol = min(71.0, max(25.0, 0.75 * du));
+        float err;
+        if (visA && visB)
+        {
+            err = dw;
+            tol = min(71.0, tol + min(30.0, max(0.0, 0.5 * sqrt(m2) - 6.0)));
+        }
+        else
+        {
+            vec3 lone = visA ? cA : cB;
+            err = min(max3(abs(lone - pxA0.rgb)), max3(abs(lone - pxB0.rgb)));
+        }
+        tHeld = err > tol && err > du;
+    }
+
+#if HW_HDR
+    /* Preserve successful road recovery, UI and depth silhouettes. The additional
+     * SDR rounds act near the player in the lower scene, not across the whole frame. */
+    if (followShadow && !tHeld)
+    {
+            float ownM2 = dot(dmB0.xy, dmB0.xy);
+            bool meanTest = (visA || visB) && m2 > 4.0;
+            bool midTest = ownM2 > 4.0 && ownM2 < 1e6;
+            if (meanTest || midTest)
+            {
+                vec3 meanA = shadow_mean(frameA, c, invFsz, hiPx);
+                vec3 meanB = shadow_mean(frameB, c, invFsz, hiPx);
+                float stillMean = max3(abs(meanA - meanB));
+                if (stillMean < 24.0)
+                {
+                    float threshold = min(71.0, max(16.0, 0.75 * stillMean));
+                    if (meanTest)
+                    {
+                        vec3 warpA = shadow_mean(frameA, qA, invFsz, hiPx);
+                        vec3 warpB = shadow_mean(frameB, qB, invFsz, hiPx);
+                        vec3 loneMean = visA ? warpA : warpB;
+                        float errorMean = visA && visB ? max3(abs(warpA - warpB))
+                            : min(max3(abs(loneMean - meanA)), max3(abs(loneMean - meanB)));
+                        tHeld = errorMean > threshold;
+                    }
+                    /* Round 6: B's own vector at t=1/2, independent of the generated time. */
+                    if (!tHeld && midTest)
+                    {
+                        vec3 halfA = shadow_mean(frameA, c + 0.5 * dmB0.xy, invFsz, hiPx);
+                        vec3 halfB = shadow_mean(frameB, c - 0.5 * dmB0.xy, invFsz, hiPx);
+                        float errorMid = max(max3(abs(halfA - halfB)),
+                            min(max3(abs(halfA - meanA)), max3(abs(halfB - meanB))));
+                        tHeld = errorMid > threshold;
+                    }
+                }
+            }
+    }
+#endif
+
     vec3 outRgb;
     if (hudBoth || (panelA && panelB))
     {
         outRgb = near0;
         dbg = 13;
+    }
+    else if (tHeld)
+    {
+        outRgb = u0;
+#if HW_HDR
+        if (followShadow)
+        {
+            vec2 holdA = c + t * shadowMotion;
+            vec2 holdB = c - (1.0 - t) * shadowMotion;
+            bool holdIn = all(greaterThanEqual(holdA, vec2(0.0))) && all(lessThan(holdA, fsz)) &&
+                          all(greaterThanEqual(holdB, vec2(0.0))) && all(lessThan(holdB, fsz));
+            if (holdIn && !(exact && (uim_at(pc.seq - 1u, holdA) || uim_at(pc.seq, holdB))))
+            {
+                float holdZA = to_z(texelFetch(dmPrev, to_m720(holdA, hiM), 0).z);
+                float holdZB = to_z(texelFetch(dmCurr, to_m720(holdB, hiM), 0).z);
+                if (same_surface_z(holdZA, holdZB, zP))
+                    outRgb = mix(sample_col(frameA, holdA, invFsz, hiPx).rgb,
+                                 sample_col(frameB, holdB, invFsz, hiPx).rgb, t);
+            }
+        }
+#endif
     }
     else if (visA && visB)
     {
