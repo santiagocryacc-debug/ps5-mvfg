@@ -1,0 +1,242 @@
+{
+  "base_commit": "75c255c57c646c571abce4733da66d6f19fa8c1b",
+  "baseline_elf_sha256": "49491f7b2b59c18e615c3a94127e9c7969945d3242666ab207b9ac08ffafc7b3",
+  "variants": {
+    "control": {
+      "source_sha256": "c1d7a2988e40681356011f5778baf402e378db810e594781c5e3c141a6299d0a",
+      "motion6_sha256": "28ee814792133f4bdcc6ad9ac8f247492c4ee608a653057e26da4e2ea986b502",
+      "modules": [
+        {
+          "pass": 0,
+          "bytes": 7352,
+          "sha256": "82f5c7bbbe288bb2ca2fa2ccdf2181f90dbcf89596ef35b38b802c5b465663e8",
+          "changed": false,
+          "validated": true,
+          "interface_equal": true
+        },
+        {
+          "pass": 1,
+          "bytes": 5340,
+          "sha256": "b5f86ab8162b099e5a597b3695c25954d0720e93245bd49c3cb9270bf51a55c3",
+          "changed": false,
+          "validated": true,
+          "interface_equal": true
+        },
+        {
+          "pass": 2,
+          "bytes": 5628,
+          "sha256": "2d7dbfe7382870932db516c9390375262154dae4619aefe41e3845dabe470df0",
+          "changed": false,
+          "validated": true,
+          "interface_equal": true
+        },
+        {
+          "pass": 3,
+          "bytes": 6072,
+          "sha256": "4679c2e2772ed4c0e456ed134a64466fd3042404ab6f6d5c522f9acd790bb795",
+          "changed": false,
+          "validated": true,
+          "interface_equal": true
+        },
+        {
+          "pass": 4,
+          "bytes": 4044,
+          "sha256": "eb39560dae995d8ac3e26889618927253623ed6dbc924a495c74d870a20e73df",
+          "changed": false,
+          "validated": true,
+          "interface_equal": true
+        },
+        {
+          "pass": 5,
+          "bytes": 11436,
+          "sha256": "6e3dbaebc741db1ae86393f76e9ee5a843ab76a0bde8c153907bf96512ba9580",
+          "changed": false,
+          "validated": true,
+          "interface_equal": true
+        },
+        {
+          "pass": 6,
+          "bytes": 108972,
+          "sha256": "28ee814792133f4bdcc6ad9ac8f247492c4ee608a653057e26da4e2ea986b502",
+          "changed": true,
+          "validated": true,
+          "interface_equal": true
+        },
+        {
+          "pass": 7,
+          "bytes": 36944,
+          "sha256": "32ac66c2e6d0259cb41636b167faded6d5e2a59d454c00549a145dc6dafd9130",
+          "changed": false,
+          "validated": true,
+          "interface_equal": true
+        },
+        {
+          "pass": 8,
+          "bytes": 22892,
+          "sha256": "6e225bd4b6830819e31854857d85f99b577d7624877e4972ef540952588288de",
+          "changed": false,
+          "validated": true,
+          "interface_equal": true
+        },
+        {
+          "pass": 9,
+          "bytes": 49712,
+          "sha256": "985176bbf7fc56993270f4a9b5255786a97f9ce5882a8eaa974e1dd9706817ec",
+          "changed": false,
+          "validated": true,
+          "interface_equal": true
+        },
+        {
+          "pass": 10,
+          "bytes": 9160,
+          "sha256": "215b87615ed73a493b35aee4c0089242758645670f48acfb35ab0659233a9eb5",
+          "changed": false,
+          "validated": true,
+          "interface_equal": true
+        },
+        {
+          "pass": 11,
+          "bytes": 7208,
+          "sha256": "e7c9f6613cf141480de7f05f093db8a8a4c75265e72fbf459f40fd8db4317d94",
+          "changed": false,
+          "validated": true,
+          "interface_equal": true
+        },
+        {
+          "pass": 12,
+          "bytes": 48876,
+          "sha256": "d708717b225098cfab2a058343a6771d3341bb4eecff374c8be724d5de5ed878",
+          "changed": false,
+          "validated": true,
+          "interface_equal": true
+        },
+        {
+          "pass": 13,
+          "bytes": 47764,
+          "sha256": "82a1d6ea3c234070c95153eebdd4afea967514181c9126252a4c0191124e8d7f",
+          "changed": false,
+          "validated": true,
+          "interface_equal": true
+        }
+      ]
+    },
+    "ui": {
+      "source_sha256": "f5fbf6971355778d325cc19ca18498dc2b4ba056b40d1dc46716ad7a6b36a7e7",
+      "motion6_sha256": "b41e114509845fa2803aaa8105befb66067646db13b421ec0f4d9a4eb8eee7ca",
+      "modules": [
+        {
+          "pass": 0,
+          "bytes": 7352,
+          "sha256": "82f5c7bbbe288bb2ca2fa2ccdf2181f90dbcf89596ef35b38b802c5b465663e8",
+          "changed": false,
+          "validated": true,
+          "interface_equal": true
+        },
+        {
+          "pass": 1,
+          "bytes": 5340,
+          "sha256": "b5f86ab8162b099e5a597b3695c25954d0720e93245bd49c3cb9270bf51a55c3",
+          "changed": false,
+          "validated": true,
+          "interface_equal": true
+        },
+        {
+          "pass": 2,
+          "bytes": 5628,
+          "sha256": "2d7dbfe7382870932db516c9390375262154dae4619aefe41e3845dabe470df0",
+          "changed": false,
+          "validated": true,
+          "interface_equal": true
+        },
+        {
+          "pass": 3,
+          "bytes": 6072,
+          "sha256": "4679c2e2772ed4c0e456ed134a64466fd3042404ab6f6d5c522f9acd790bb795",
+          "changed": false,
+          "validated": true,
+          "interface_equal": true
+        },
+        {
+          "pass": 4,
+          "bytes": 4044,
+          "sha256": "eb39560dae995d8ac3e26889618927253623ed6dbc924a495c74d870a20e73df",
+          "changed": false,
+          "validated": true,
+          "interface_equal": true
+        },
+        {
+          "pass": 5,
+          "bytes": 11436,
+          "sha256": "6e3dbaebc741db1ae86393f76e9ee5a843ab76a0bde8c153907bf96512ba9580",
+          "changed": false,
+          "validated": true,
+          "interface_equal": true
+        },
+        {
+          "pass": 6,
+          "bytes": 109036,
+          "sha256": "b41e114509845fa2803aaa8105befb66067646db13b421ec0f4d9a4eb8eee7ca",
+          "changed": true,
+          "validated": true,
+          "interface_equal": true
+        },
+        {
+          "pass": 7,
+          "bytes": 36944,
+          "sha256": "32ac66c2e6d0259cb41636b167faded6d5e2a59d454c00549a145dc6dafd9130",
+          "changed": false,
+          "validated": true,
+          "interface_equal": true
+        },
+        {
+          "pass": 8,
+          "bytes": 22892,
+          "sha256": "6e225bd4b6830819e31854857d85f99b577d7624877e4972ef540952588288de",
+          "changed": false,
+          "validated": true,
+          "interface_equal": true
+        },
+        {
+          "pass": 9,
+          "bytes": 49712,
+          "sha256": "985176bbf7fc56993270f4a9b5255786a97f9ce5882a8eaa974e1dd9706817ec",
+          "changed": false,
+          "validated": true,
+          "interface_equal": true
+        },
+        {
+          "pass": 10,
+          "bytes": 9160,
+          "sha256": "215b87615ed73a493b35aee4c0089242758645670f48acfb35ab0659233a9eb5",
+          "changed": false,
+          "validated": true,
+          "interface_equal": true
+        },
+        {
+          "pass": 11,
+          "bytes": 7208,
+          "sha256": "e7c9f6613cf141480de7f05f093db8a8a4c75265e72fbf459f40fd8db4317d94",
+          "changed": false,
+          "validated": true,
+          "interface_equal": true
+        },
+        {
+          "pass": 12,
+          "bytes": 48876,
+          "sha256": "d708717b225098cfab2a058343a6771d3341bb4eecff374c8be724d5de5ed878",
+          "changed": false,
+          "validated": true,
+          "interface_equal": true
+        },
+        {
+          "pass": 13,
+          "bytes": 47764,
+          "sha256": "82a1d6ea3c234070c95153eebdd4afea967514181c9126252a4c0191124e8d7f",
+          "changed": false,
+          "validated": true,
+          "interface_equal": true
+        }
+      ]
+    }
+  }
+}

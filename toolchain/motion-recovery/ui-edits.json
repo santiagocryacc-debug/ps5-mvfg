@@ -1,0 +1,30 @@
+[
+  [
+    "if (!tHeld && du < 3.0 && length(m) > 2.0 && !passing)",
+    "if (du < 3.0 && length(m) > 2.0 && !passing)"
+  ],
+  [
+    "else if (visA && visB && !tHeld)",
+    "else if (visA && visB)"
+  ],
+  [
+    "&& !(strip || mapHold) && !tHeld && nr.a > 0.5",
+    "&& !(strip || mapHold) && nr.a > 0.5"
+  ],
+  [
+    "    bool hudBoth = false;",
+    "    bool hudBoth = false;\n    bool holdSourceUI = false; /* reuse the original exact-mask result for Shadow Hold */"
+  ],
+  [
+    "        const bool sA = inA && uim_at(pc.seq - 1u, qA), sB = inB && uim_at(pc.seq, qB);",
+    "        const bool sA = inA && uim_at(pc.seq - 1u, qA), sB = inB && uim_at(pc.seq, qB);\n        holdSourceUI = sA || sB;"
+  ],
+  [
+    "if ((r17on || r18on) && !passing && !hudBoth",
+    "if ((r17on || r18on) && !holdSourceUI && !passing && !hudBoth"
+  ],
+  [
+    "if (!tReject && !passing && !hdr() && !hudBoth",
+    "if (!tReject && !holdSourceUI && !passing && !hdr() && !hudBoth"
+  ]
+]

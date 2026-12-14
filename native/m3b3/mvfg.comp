@@ -1131,11 +1131,13 @@ void main()
      * paste a shifted copy of it. Such a sample is rejected - the HUD was covering the world there - and the other
      * frame's is used; with both covered, the nearer real frame. The minimap is the panel test above. */
     bool hudBoth = false;
+    bool holdSourceUI = false; /* reuse the original exact-mask result for Shadow Hold */
     /* phase 2: a sample whose footprint touches its frame's UI is not the world - thrown out; both (or the other not
      * visible): the nearer real frame */
     if (exact)
     {
         const bool sA = inA && uim_at(pc.seq - 1u, qA), sB = inB && uim_at(pc.seq, qB);
+        holdSourceUI = sA || sB;
         visA = visA && !sA;
         visB = visB && !sB;
         hudBoth = (sA && sB) || (sA && !visB) || (sB && !visA);
@@ -1312,6 +1314,121 @@ void main()
     }
     else if (rejA && rejB)
         hudBoth = true;
+    /* r17 (2026-12-04), the temporal check - after HSgod/ps5-fpsunlocker-gta6 (GPL-3.0): its temporal motion validation
+     * (PR #56, AndrewsK30) and its colour guard (PR #45 / #52, joshdurum), carried over to two real frames. Both
+     * samples visible: they are the same piece of world seen in A and in B, so they look alike. Where they differ
+     * more than this pixel itself changed between A and B (a pixel left where it was would match better), and more
+     * than a tolerance that grows with that change (its floor 25 of 255, 0.75 of the change, plus a little on fast
+     * pans, at most 71), and the pixel itself does not change (r17b), the motion here does not belong to what is
+     * here: the nearer real frame, unwarped. The case
+     * it is for: the player's car barely moves on the screen while the road under it moves fast, and a bumper pixel
+     * that took the road's motion drew road on the bumper or bumper on the road. Not near the HUD (its own rules). */
+    /* Keep r16's foreground-arrival protection ahead of every new hold test. A pole or character
+     * crossing the background must not become an unwarped A/B crossfade. */
+    const bool passing = all(bvec3(!hole, v.z > 1.25 * depth_at(pc.seq, r), v.z > 1.25 * depth_at(prev, r)));
+    bool tReject = false;
+    /* r18 rounds 5/6: the player's car - the nearest of the five points the Guard uses (62 % of the height): its depth
+     * and its own vector (round 5: the held shadow follows it; round 6: only near it) */
+    const uint crow = slot_of(pc.seq) * RN + uint(float(pc.rh) * 0.62) * RW;
+    uint carI = crow + uint(float(pc.rw) * 0.44);
+    float carD = -1.0;
+    for (int j = 0; j < 5; ++j)
+    {
+        const uint i = crow + uint(float(pc.rw) * (0.44 + 0.03 * float(j)));
+        const float d = uintBitsToFloat(snap.px[i].y);
+        if (d > carD)
+        {
+            carD = d;
+            carI = i;
+        }
+    }
+    /* r18 (bumper-holes, 2026-12-05): the same test where only ONE sample is visible - its lone sample against the
+     * pixel itself in both real frames. The case: the chase camera's car and its shadow stay put on the screen while
+     * the road under them runs; the shadow is not in the motion buffer, so its pixels carry the road's motion. A's
+     * sample lands on the car (hidden: depth) and B's on bright road beyond the shadow, and the shadow was drawn as
+     * that bright road - except where the pixel happened to be still within 3 (kept as A + B), which left the
+     * shadow in black and white specks and blocks, the "holes" under the bumper (the same with r17 on or off: it
+     * only looks at pixels with both samples). Here such a pixel - still at its own place (r17b), its lone sample
+     * unlike it in A and in B - is the nearer real frame: the shadow stays with the car. Offline (a numpy port of
+     * this pass, frame k rebuilt from k-1 and k+1, ten daylight chase-camera sets, 720p render): the error under the
+     * bumper 8.1 -> 4.3 (exact UI masks; 8.4 -> 5.3 on the alpha rules), its pixels off by more than 40 4.9 -> 1.2 %,
+     * the car's box 2.6 -> 2.2; four older driving sets unchanged (5.69 -> 5.68). */
+    const bool r17on = visA && visB;
+    const bool r18on = visA != visB;
+    if ((r17on || r18on) && !holdSourceUI && !passing && !hudBoth && !rejA && !rejB && !nearhud && length(m) > 2.0)
+    {
+        const vec4 pa = fetch(frameA, p), pb = fetch(frameB, p);
+        const vec4 lone = visA ? cA : cB;
+        /* r17: the two warped samples; r18: the lone one against this pixel in A and in B, the closer of the two */
+        const float err = r17on ? mx3(ad3(cA, cB)) : min(mx3(ad3(lone, pa)), mx3(ad3(lone, pb)));
+        const float still = mx3(ad3(pa, pb)); /* the pixel not moved */
+        const float half_m = 0.5 * length(m); /* HSgod's numbers are for half a frame's motion */
+        const float relax = min(30.0, max(0.0, half_m - 6.0));
+        const float tol = min(71.0, max(25.0, 0.75 * still) + relax);
+        /* r17b (2026-12-04, owner's video at speed): only where the pixel itself stays put - the same in A and B at
+         * its own place, as the player's car on the screen. Road passing under the car fails the colour test too
+         * (tyre smoke, wet reflections) and, shown unmoved, came out as staggered blocks of the road lines under the
+         * bumper and a ghost over the road at high speed; there the warped samples are kept. */
+        /* r18 round 5 (bumper-holes r5): r18's own tests without r17's allowance for fast pans (relax, up to 30) - a
+         * shadow is as dark at any speed, and at speed the allowance let the soft outer part of the shadow through as
+         * lit road (a light halo along its outline). r17 keeps it. */
+        tReject = err > (r17on ? tol : min(71.0, max(25.0, 0.75 * still))) && err > still && still < 24.0;
+        /* r18 round 2 (bumper-holes r2, console A/B of r1: a speckled rim along the shadow's outer edge). Over textured
+         * road (gravel) the road's grain runs under the shadow, so the pixel itself is not still (over 24) although the
+         * shadow is: the outer, lighter part of the shadow came out as lit road with dark blobs. The same test once more
+         * on 4-tap means 8 px out (each tap a 2x2 mean, so 16 texels over 17x17): the grain averages out, the shadow does
+         * not. A screen-still shading the lone sample does not carry - the nearer real frame. Offline (ten sets, with
+         * the UI-over change below): the error under the bumper 4.31 -> 4.16 (exact UI masks; 5.25 -> 4.80 on the alpha
+         * rules), its pixels off by more than 40 1.21 -> 1.01 % (2.22 -> 1.62 %); four older driving sets unchanged. */
+        /* r18 round 4 (bumper-holes r4, console A/B of r3: still a speckled band along the shadow's edge, and squares
+         * under the bumper): the same mean test where both samples are visible - their means disagree while the
+         * place's does not (A's sample in the shadow, B's on lit road, or the other way round), whatever each pixel
+         * does around r17's per-pixel limits */
+        if (!tReject && !hdr())
+        {
+            /* (8-bit buffers only: the hardware's filtered reads; with 10-bit ones each would be four unpacked texels,
+             * about 4000 words more in a pass at the size the console's compiler takes) */
+            vec4 bA = vec4(0.0), bB = vec4(0.0), bqA = vec4(0.0), bqB = vec4(0.0);
+            for (int k = 0; k < 4; ++k)
+            {
+                const vec2 d = vec2((k & 1) != 0 ? 8.0 : -8.0, (k & 2) != 0 ? 8.0 : -8.0);
+                bA += textureLod(frameA, (c + d) / fsz, 0.0);
+                bB += textureLod(frameB, (c + d) / fsz, 0.0);
+                bqA += textureLod(frameA, (qA + d) / fsz, 0.0);
+                bqB += textureLod(frameB, (qB + d) / fsz, 0.0);
+            }
+            const vec4 bL = visA ? bqA : bqB;
+            const float sb = 63.75 * mx3(ad3(bA, bB)); /* (0..1 reads: x 255 / 4) */
+            const float eb = visA && visB ? mx3(ad3(bqA, bqB)) : min(mx3(ad3(bL, bA)), mx3(ad3(bL, bB)));
+            tReject = 63.75 * eb > min(71.0, max(16.0, 0.75 * sb)) && sb < 24.0; /* round 5: no allowance; means: 16 */
+        }
+    }
+    /* r18 round 6 (bumper-holes r6, owner on r5: "only like flickering"): the tests above use the samples at this
+     * generated frame's time, and 11 % of the shadow region's pixels were held in one generated frame and warped in
+     * the next. One more test that is the same for both: B's own vector at this pixel (not the motion at time t),
+     * samples half way (A at c + m/2, B at c - m/2), the 4-tap means of round 2 - either sample's mean unlike the
+     * other, or both unlike the place's own while the place is still. Near the player only (within twice the car's
+     * distance: the shadow is on the ground beside it). */
+    if (!tReject && !holdSourceUI && !passing && !hdr() && !hudBoth && !rejA && !rejB && !nearhud)
+    {
+        const uint ri = slot_of(pc.seq) * RN + uint(r.y) * RW + uint(r.x);
+        const vec2 m5 = unpackHalf2x16(snap.px[ri].x) * pc.s;
+        if (uintBitsToFloat(snap.px[ri].y) >= 0.5 * carD && dot(m5, m5) > 4.0 && dot(m5, m5) < 1e6)
+        {
+            vec4 bA = vec4(0.0), bB = vec4(0.0), bqA = vec4(0.0), bqB = vec4(0.0);
+            for (int k = 0; k < 4; ++k)
+            {
+                const vec2 d = vec2((k & 1) != 0 ? 8.0 : -8.0, (k & 2) != 0 ? 8.0 : -8.0);
+                bA += textureLod(frameA, (c + d) / fsz, 0.0);
+                bB += textureLod(frameB, (c + d) / fsz, 0.0);
+                bqA += textureLod(frameA, (c + 0.5 * m5 + d) / fsz, 0.0);
+                bqB += textureLod(frameB, (c - 0.5 * m5 + d) / fsz, 0.0);
+            }
+            const float s6 = 63.75 * mx3(ad3(bA, bB));
+            const float e6 = 63.75 * max(mx3(ad3(bqA, bqB)), min(mx3(ad3(bqA, bA)), mx3(ad3(bqB, bB))));
+            tReject = e6 > min(71.0, max(16.0, 0.75 * s6)) && s6 < 24.0;
+        }
+    }
     vec4 o = cA * wA + cB * (1.0 - wA);
     if (stage == 256u)
     {
@@ -1321,8 +1438,25 @@ void main()
     /* the HUD: the same at the same place in A and B while the scene moves under it -> keep it in place */
     const vec4 a0 = fetch(frameA, p), b0 = fetch(frameB, p);
     const vec4 nr = pc.t < 0.5 ? a0 : b0; /* the nearer real frame at this pixel (once, not at every use) */
-    if (hudBoth)
-        o = nr; /* both samples were HUD: the world here is unknown, show the nearer real frame */
+    const bool tHeld = tReject; /* held by r17 / r18 with r18's rounds on */
+    if (hudBoth || tReject)
+        o = nr; /* both samples were HUD (the world here is unknown), or r17: the motion is not this pixel's */
+    /* r18 round 5: a held pixel (the car's shadow) is taken from the nearer real frame where the player's car puts it
+     * at time t, not where it was: the car's own vector, read where the Guard looks for the player (the nearest of
+     * five points across the screen at 62 % of its height). Drifting, the car moves up to ~17 px a frame on the screen
+     * and the held shadow lagged by a third of it. */
+    if (tHeld && !hudBoth)
+        o = mix(a0, b0, pc.t); /* round 6 below: the crossfade (here unshifted: 10-bit buffers, or no sane vector) */
+    if (tHeld && !hudBoth && !hdr()) /* (8-bit buffers: the hardware's filtered read, as round 2) */
+    {
+        const vec2 mc = unpackHalf2x16(snap.px[carI].x) * pc.s;
+        /* round 6 (bumper-holes r6, owner on r5: "only like flickering"): the held value is A and B where the car puts
+         * them, crossfaded by t, not the nearer frame alone. The shown sequence was A, A, B, B in the held shadow (the
+         * road's grain under it jumping once in the middle, with whatever was warped beside it); now A, 2/3 A + 1/3 B,
+         * 1/3 A + 2/3 B, B. */
+        if (dot(mc, mc) < 4096.0) /* (a sane vector: not the sky's marker) */
+            o = 255.0 * mix(textureLod(frameA, (c + pc.t * mc) / fsz, 0.0), textureLod(frameB, (c - (1.0 - pc.t) * mc) / fsz, 0.0), pc.t);
+    }
     const vec3 dd = ad3(a0, b0);
     const float du = mx3(dd);
     /* r16 (PR #107 by emoose): a thin object crossing a flat background - a telephone pole against a blue sky - passes
@@ -1334,7 +1468,7 @@ void main()
     /* all(bvec) and not a chain of &&: each && costs the pass about twenty words in branches, and it is at the size
      * the console's shader compiler takes. (A's depth is read without asking whether its snapshot is this block's:
      * after a camera cut that is one frame of the old rule.) */
-    const bool passing = all(bvec3(!hole, v.z > 1.25 * depth_at(pc.seq, r), v.z > 1.25 * depth_at(prev, r)));
+    /* passing was evaluated before r17/r18 so the new hold observes the same protection. */
     if (du < 3.0 && length(m) > 2.0 && !passing)
         o = (a0 + b0) * 0.5;
     /* overlays the game's vectors do not describe (the minimap's moving map, owner 2026-11-28; HUD markers): where
