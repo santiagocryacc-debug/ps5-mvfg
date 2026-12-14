@@ -789,9 +789,12 @@ void main()
         vec4 anchor = shadow_anchor(hiM, wideObject);
         float anchorZ = to_z(anchor.z);
         float anchorM2 = dot(anchor.xy, anchor.xy);
+        vec2 ownRelative = dmB0.xy - anchor.xy;
+        vec2 projectedRelative = mGame - anchor.xy;
         /* Only continuous ground behind a wide coherent foreground object. The
          * object itself and its thin silhouettes keep the original FSR3 resolve. */
         bool ground = wideObject && anchor.z > 0.0 && anchorZ < 30.0 &&
+                      dot(ownRelative, ownRelative) > 4.0 && dot(projectedRelative, projectedRelative) > 4.0 &&
                       min(zA0, zB0) > 1.04 * anchorZ + 0.05 &&
                       max(zA0, zB0) <= 2.0 * anchorZ + 0.05;
         if (ground && !any(isnan(anchor.xy)) && !any(isinf(anchor.xy)) && anchorM2 < 4096.0 &&

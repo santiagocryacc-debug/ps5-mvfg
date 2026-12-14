@@ -64,7 +64,7 @@ jobs:
           import json
           from pathlib import Path
           cases = [json.loads(line) for line in Path('work/resolve-regression.jsonl').read_text().splitlines()]
-          assert len(cases) == 7 and all(case['pass'] for case in cases), cases
+          assert len(cases) == 8 and all(case['pass'] for case in cases), cases
           PY
       - name: Compile the module, payload and launcher
         if: success()

@@ -98,7 +98,8 @@ Scene scene(int kind){
   float px=x+.5f,py=y+.5f;
   float a=180.f*(1.f-.65f*shadow(px,py,122.f)),b=180.f*(1.f-.65f*shadow(px,py,128.f));
   if(kind==1){a=float(40+(x*41+y*17)%180);b=float(40+((x+18)*41+y*17)%180);}
-  if(body(px,py,122))a=35;if(body(px,py,128))b=35;
+  if(body(px,py,122))a=kind==7?30.f+3.f*(px-122.f+32.f):35.f;
+  if(body(px,py,128))b=kind==7?30.f+3.f*(px-128.f+32.f):35.f;
   if(kind==1&&py>92&&py<120&&std::abs(px-128)<12){a=(x%3)?20:250;b=(x%4)?20:250;}
   s.a[y*W+x]={a/255,a/255,a/255,1};s.b[y*W+x]={b/255,b/255,b/255,1};
   s.expected[y*W+x]=uint8_t(std::lround(180.f*(1.f-.65f*shadow(px,py,125.f))));
@@ -110,9 +111,10 @@ Scene scene(int kind){
   float af=az,bf=bz;
   if(kind==1&&py>90&&py<124&&std::abs(px-128)<14){az=bz=gz=5;af=bf=70;}
   if(kind==2&&py>150){az=bz=gz=af=bf=3;}
+  if(kind==7&&py>123){if(a)az=af=6;if(b)bz=bf=6;if(mid)gz=6;}
   s.da[y*MW+x]={a?-6.f:18.f,!a&&kind==6?-48.f:0.f,near_depth(az),near_depth(af)};
   s.db[y*MW+x]={b?-6.f:18.f,!b&&kind==6?-48.f:0.f,near_depth(bz),near_depth(bf)};
-  s.gv[y*MW+x]={mid?-6.f:18.f,!mid&&kind==6?-48.f:0.f,near_depth(gz),kind==3&&!mid?1.f:2.f};
+  s.gv[y*MW+x]={mid&&!(kind==7&&py>123)?-6.f:18.f,!mid&&kind==6?-48.f:0.f,near_depth(gz),kind==3&&!mid?1.f:2.f};
  }
  if(kind==4){s.b=s.a;for(auto* a:{&s.gv,&s.da,&s.db})for(auto& d:*a)d[0]=d[1]=0;}
  if(kind==5)s.flags|=128;
@@ -122,8 +124,9 @@ int differences(const std::vector<uint8_t>& a,const std::vector<uint8_t>& b,int 
 double error(const std::vector<uint8_t>& a,const Scene& s,int y1=183){double e=0;int n=0;for(int y=150;y<y1;y++)for(int x=65;x<190;x++){e+=std::abs(int(a[(y*W+x)*4])-int(s.expected[y*W+x]));n++;}return e/n;}
 int main(int argc,char**argv){
  try{if(argc!=4)throw std::runtime_error("Usage: resolve_test base.spv current.spv candidate.spv");Context context;bool passed=true;
-  for(int kind=0;kind<7;kind++){Scene s=scene(kind);auto base=context.run(argv[1],s),current=context.run(argv[2],s),candidate=context.run(argv[3],s);int diff;
+  for(int kind=0;kind<8;kind++){Scene s=scene(kind);auto base=context.run(argv[1],s),current=context.run(argv[2],s),candidate=context.run(argv[3],s);int diff;
    if(kind==0||kind==6){double oldError=error(current,s,kind==6?168:183),newError=error(candidate,s,kind==6?168:183);diff=differences(base,candidate,94,107,156,139);bool ok=newError<oldError&&diff==0;passed&=ok;std::cout<<"{\"case\":\""<<(kind==6?"one_warp_occluded_shadow":"moving_shadow_and_car_edges")<<"\",\"current_shadow_mae\":"<<oldError<<",\"candidate_shadow_mae\":"<<newError<<",\"car_body_pixels_changed_from_base\":"<<diff<<",\"pass\":"<<(ok?"true":"false")<<"}\n";}
+   else if(kind==7){diff=differences(base,candidate,105,127,150,139);bool ok=diff==0;passed&=ok;std::cout<<"{\"case\":\"car_surface_with_background_projected_motion\",\"pixels_changed_from_base\":"<<diff<<",\"current_pixels_changed_from_base\":"<<differences(base,current,105,127,150,139)<<",\"pass\":"<<(ok?"true":"false")<<"}\n";}
    else {const char* names[]={"unused","thin_character_hair","foreground_in_front_of_anchor","recovered_road","still_frame","hdr_unchanged"};int y0=kind==2||kind==3?150:0,x0=kind==2||kind==3?32:0;const auto& reference=kind==5?current:base;diff=differences(reference,candidate,x0,y0,kind==2||kind==3?220:W,H);bool ok=diff==0;passed&=ok;std::cout<<"{\"case\":\""<<names[kind]<<"\",\"pixels_changed_from_reference\":"<<diff<<",\"current_pixels_changed_from_base\":"<<differences(base,current,x0,y0,kind==2||kind==3?220:W,H)<<",\"pass\":"<<(ok?"true":"false")<<"}\n";}
   }return passed?0:1;
  }catch(const std::exception&e){std::cerr<<e.what()<<"\n";return 2;}
