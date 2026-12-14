@@ -711,11 +711,41 @@ void main()
     float snapThr  = is_10bit() ? 44.0 : 52.0;
     float ofMaxDiff = is_10bit() ? 9.0 : 12.0;
 
+    /* Shadow Hold (PR #145):
+     * MOTION's shadow hold, mvfg.comp r17 / r18. The pixel itself stays put in A and B (under 24) while what was warped
+     * onto it is unlike it: both samples unlike each other (r17), or the lone visible one unlike the pixel in A and in
+     * B (r18) - the road's motion carried onto the car's shadow, which is not in the motion vectors. Such a pixel is
+     * held: A and B at its own place, crossfaded by t. This selective port uses the per-pixel
+     * form in SDR too; it does not add MOTION's SDR means or its car-vector shift.
+     * Preserve recovered road and the base resolve's depth-silhouette protection. */
+    bool tHeld = false;
+    if (!roadRecovered && hasPrevDepth && !mvCorruptPrv && sameSurfO &&
+        !hudBoth && !panelA && !panelB && (visA || visB) && m2 > 4.0 && du < 24.0)
+    {
+        float tol = min(71.0, max(25.0, 0.75 * du));
+        float err;
+        if (visA && visB)
+        {
+            err = dw;
+            tol = min(71.0, tol + min(30.0, max(0.0, 0.5 * sqrt(m2) - 6.0)));
+        }
+        else
+        {
+            vec3 lone = visA ? cA : cB;
+            err = min(max3(abs(lone - pxA0.rgb)), max3(abs(lone - pxB0.rgb)));
+        }
+        tHeld = err > tol && err > du;
+    }
+
     vec3 outRgb;
     if (hudBoth || (panelA && panelB))
     {
         outRgb = near0;
         dbg = 13;
+    }
+    else if (tHeld)
+    {
+        outRgb = u0;
     }
     else if (visA && visB)
     {

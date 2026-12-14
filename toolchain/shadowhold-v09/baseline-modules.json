@@ -1,0 +1,378 @@
+{
+  "baseline_elf_sha256": "49491f7b2b59c18e615c3a94127e9c7969945d3242666ab207b9ac08ffafc7b3",
+  "fsr3_extraction": [
+    {
+      "pass": 0,
+      "offset": 7990136,
+      "bytes": 3748,
+      "words": 937,
+      "sha256": "20bcad6b1b0bac019f79b21fc5bc697f62c8ebc0ed7b33854b46bb9c7e2f9d6c",
+      "validated": true,
+      "interfaceEqual": true
+    },
+    {
+      "pass": 1,
+      "offset": 7993896,
+      "bytes": 1936,
+      "words": 484,
+      "sha256": "3d1a8d5bd9c00df60d92c8068ce569a5eb4b4c0e7b5aeccb919a9052d97fad75",
+      "validated": true,
+      "interfaceEqual": true
+    },
+    {
+      "pass": 2,
+      "offset": 7995832,
+      "bytes": 6468,
+      "words": 1617,
+      "sha256": "ff0758d073bd8dda92be49619aba97e0362456ed844ffa641e49352ae79c637c",
+      "validated": true,
+      "interfaceEqual": true
+    },
+    {
+      "pass": 3,
+      "offset": 8002312,
+      "bytes": 1664,
+      "words": 416,
+      "sha256": "b480d6daf4acf540a717db58474f3a1f11b0a4250c808fbff6557004f395f34b",
+      "validated": true,
+      "interfaceEqual": true
+    },
+    {
+      "pass": 4,
+      "offset": 8003976,
+      "bytes": 11028,
+      "words": 2757,
+      "sha256": "4d90741ab6ebb3b5d2c05c88a0e202a096833e540e6a901e0e62af0014fded89",
+      "validated": true,
+      "interfaceEqual": true
+    },
+    {
+      "pass": 5,
+      "offset": 8015016,
+      "bytes": 2756,
+      "words": 689,
+      "sha256": "769f55a23357f9445417adb492b2005af957458ef13769086b4224a220a621ca",
+      "validated": true,
+      "interfaceEqual": true
+    },
+    {
+      "pass": 6,
+      "offset": 8017784,
+      "bytes": 6684,
+      "words": 1671,
+      "sha256": "15803a48cdc9808d6e4d039261382e2f2a990cef04dfcc6b915c37c3002bfc7f",
+      "validated": true,
+      "interfaceEqual": true
+    },
+    {
+      "pass": 7,
+      "offset": 8024472,
+      "bytes": 19408,
+      "words": 4852,
+      "sha256": "beb9d3196a36ba87a181b2fee88dec0bad2fe95e2af614cf26d37e1d1c0bf269",
+      "validated": true,
+      "interfaceEqual": true
+    },
+    {
+      "pass": 8,
+      "offset": 8043880,
+      "bytes": 1848,
+      "words": 462,
+      "sha256": "85a8bc124394d5e47ff666ec6b91d4e59fbd36d8331ebecf34bab484082effd5",
+      "validated": true,
+      "interfaceEqual": true
+    },
+    {
+      "pass": 9,
+      "offset": 8045736,
+      "bytes": 8000,
+      "words": 2000,
+      "sha256": "bba79a11334de0b64e78a878f5e9cd8855a02eb32f6324e161ab6fc32643e6ac",
+      "validated": true,
+      "interfaceEqual": true
+    },
+    {
+      "pass": 10,
+      "offset": 8053736,
+      "bytes": 4544,
+      "words": 1136,
+      "sha256": "1e8a887a5a7eb9fff1eb69d832a484e17d19967485ba13687236836327712159",
+      "validated": true,
+      "interfaceEqual": true
+    },
+    {
+      "pass": 11,
+      "offset": 8058280,
+      "bytes": 7616,
+      "words": 1904,
+      "sha256": "0c67bed246ccfc6b3a80ad5c5e093b36984fec0843058e59622a1fc118254cc2",
+      "validated": true,
+      "interfaceEqual": true
+    },
+    {
+      "pass": 12,
+      "offset": 8065896,
+      "bytes": 3456,
+      "words": 864,
+      "sha256": "a77ae247ec63082a1982c358ec4f330c9903c2012712f5597c43ec8b39dc8182",
+      "validated": true,
+      "interfaceEqual": true
+    },
+    {
+      "pass": 13,
+      "offset": 8069352,
+      "bytes": 4020,
+      "words": 1005,
+      "sha256": "f3c28cf799142810f2f027b15535aafa453edd798ee687d1eafab6c729539863",
+      "validated": true,
+      "interfaceEqual": true
+    },
+    {
+      "pass": 14,
+      "offset": 8073384,
+      "bytes": 11512,
+      "words": 2878,
+      "sha256": "d71411212481630e7bc40f360b7b52735dd6711fb027f91cb7c5c5b30e8cc500",
+      "validated": true,
+      "interfaceEqual": true
+    },
+    {
+      "pass": 15,
+      "offset": 8084904,
+      "bytes": 139512,
+      "words": 34878,
+      "sha256": "86dc364fcaff8df6f8986f46c48473e3ff28dfe5f107b6056b623a7947063218",
+      "validated": true,
+      "interfaceEqual": true
+    },
+    {
+      "pass": 16,
+      "offset": 8224424,
+      "bytes": 201876,
+      "words": 50469,
+      "sha256": "a59b86d3e12572b2a8a6ee5645a922a566dc11a137f2da5a421689c4fed98e7a",
+      "validated": true,
+      "interfaceEqual": true
+    }
+  ],
+  "scope": [
+    {
+      "family": "mvfg",
+      "pass": 0,
+      "changed": false,
+      "unchanged_offset": 8460680,
+      "delivered_sha256": "82f5c7bbbe288bb2ca2fa2ccdf2181f90dbcf89596ef35b38b802c5b465663e8"
+    },
+    {
+      "family": "mvfg",
+      "pass": 1,
+      "changed": false,
+      "unchanged_offset": 8468040,
+      "delivered_sha256": "b5f86ab8162b099e5a597b3695c25954d0720e93245bd49c3cb9270bf51a55c3"
+    },
+    {
+      "family": "mvfg",
+      "pass": 2,
+      "changed": false,
+      "unchanged_offset": 8473384,
+      "delivered_sha256": "2d7dbfe7382870932db516c9390375262154dae4619aefe41e3845dabe470df0"
+    },
+    {
+      "family": "mvfg",
+      "pass": 3,
+      "changed": false,
+      "unchanged_offset": 8479016,
+      "delivered_sha256": "4679c2e2772ed4c0e456ed134a64466fd3042404ab6f6d5c522f9acd790bb795"
+    },
+    {
+      "family": "mvfg",
+      "pass": 4,
+      "changed": false,
+      "unchanged_offset": 8485096,
+      "delivered_sha256": "eb39560dae995d8ac3e26889618927253623ed6dbc924a495c74d870a20e73df"
+    },
+    {
+      "family": "mvfg",
+      "pass": 5,
+      "changed": false,
+      "unchanged_offset": 8489144,
+      "delivered_sha256": "6e3dbaebc741db1ae86393f76e9ee5a843ab76a0bde8c153907bf96512ba9580"
+    },
+    {
+      "family": "mvfg",
+      "pass": 6,
+      "changed": true,
+      "unchanged_offset": -1,
+      "delivered_sha256": "28ee814792133f4bdcc6ad9ac8f247492c4ee608a653057e26da4e2ea986b502"
+    },
+    {
+      "family": "mvfg",
+      "pass": 7,
+      "changed": false,
+      "unchanged_offset": 8596360,
+      "delivered_sha256": "32ac66c2e6d0259cb41636b167faded6d5e2a59d454c00549a145dc6dafd9130"
+    },
+    {
+      "family": "mvfg",
+      "pass": 8,
+      "changed": false,
+      "unchanged_offset": 8633304,
+      "delivered_sha256": "6e225bd4b6830819e31854857d85f99b577d7624877e4972ef540952588288de"
+    },
+    {
+      "family": "mvfg",
+      "pass": 9,
+      "changed": false,
+      "unchanged_offset": 8656200,
+      "delivered_sha256": "985176bbf7fc56993270f4a9b5255786a97f9ce5882a8eaa974e1dd9706817ec"
+    },
+    {
+      "family": "mvfg",
+      "pass": 10,
+      "changed": false,
+      "unchanged_offset": 8705912,
+      "delivered_sha256": "215b87615ed73a493b35aee4c0089242758645670f48acfb35ab0659233a9eb5"
+    },
+    {
+      "family": "mvfg",
+      "pass": 11,
+      "changed": false,
+      "unchanged_offset": 8715080,
+      "delivered_sha256": "e7c9f6613cf141480de7f05f093db8a8a4c75265e72fbf459f40fd8db4317d94"
+    },
+    {
+      "family": "mvfg",
+      "pass": 12,
+      "changed": false,
+      "unchanged_offset": 8722296,
+      "delivered_sha256": "d708717b225098cfab2a058343a6771d3341bb4eecff374c8be724d5de5ed878"
+    },
+    {
+      "family": "mvfg",
+      "pass": 13,
+      "changed": false,
+      "unchanged_offset": 8771176,
+      "delivered_sha256": "82a1d6ea3c234070c95153eebdd4afea967514181c9126252a4c0191124e8d7f"
+    },
+    {
+      "family": "fsr3",
+      "pass": 0,
+      "changed": false,
+      "unchanged_offset": 7990136,
+      "delivered_sha256": "20bcad6b1b0bac019f79b21fc5bc697f62c8ebc0ed7b33854b46bb9c7e2f9d6c"
+    },
+    {
+      "family": "fsr3",
+      "pass": 1,
+      "changed": false,
+      "unchanged_offset": 7993896,
+      "delivered_sha256": "3d1a8d5bd9c00df60d92c8068ce569a5eb4b4c0e7b5aeccb919a9052d97fad75"
+    },
+    {
+      "family": "fsr3",
+      "pass": 2,
+      "changed": false,
+      "unchanged_offset": 7995832,
+      "delivered_sha256": "ff0758d073bd8dda92be49619aba97e0362456ed844ffa641e49352ae79c637c"
+    },
+    {
+      "family": "fsr3",
+      "pass": 3,
+      "changed": false,
+      "unchanged_offset": 8002312,
+      "delivered_sha256": "b480d6daf4acf540a717db58474f3a1f11b0a4250c808fbff6557004f395f34b"
+    },
+    {
+      "family": "fsr3",
+      "pass": 4,
+      "changed": false,
+      "unchanged_offset": 8003976,
+      "delivered_sha256": "4d90741ab6ebb3b5d2c05c88a0e202a096833e540e6a901e0e62af0014fded89"
+    },
+    {
+      "family": "fsr3",
+      "pass": 5,
+      "changed": false,
+      "unchanged_offset": 8015016,
+      "delivered_sha256": "769f55a23357f9445417adb492b2005af957458ef13769086b4224a220a621ca"
+    },
+    {
+      "family": "fsr3",
+      "pass": 6,
+      "changed": false,
+      "unchanged_offset": 8017784,
+      "delivered_sha256": "15803a48cdc9808d6e4d039261382e2f2a990cef04dfcc6b915c37c3002bfc7f"
+    },
+    {
+      "family": "fsr3",
+      "pass": 7,
+      "changed": false,
+      "unchanged_offset": 8024472,
+      "delivered_sha256": "beb9d3196a36ba87a181b2fee88dec0bad2fe95e2af614cf26d37e1d1c0bf269"
+    },
+    {
+      "family": "fsr3",
+      "pass": 8,
+      "changed": false,
+      "unchanged_offset": 8043880,
+      "delivered_sha256": "85a8bc124394d5e47ff666ec6b91d4e59fbd36d8331ebecf34bab484082effd5"
+    },
+    {
+      "family": "fsr3",
+      "pass": 9,
+      "changed": false,
+      "unchanged_offset": 8045736,
+      "delivered_sha256": "bba79a11334de0b64e78a878f5e9cd8855a02eb32f6324e161ab6fc32643e6ac"
+    },
+    {
+      "family": "fsr3",
+      "pass": 10,
+      "changed": false,
+      "unchanged_offset": 8053736,
+      "delivered_sha256": "1e8a887a5a7eb9fff1eb69d832a484e17d19967485ba13687236836327712159"
+    },
+    {
+      "family": "fsr3",
+      "pass": 11,
+      "changed": false,
+      "unchanged_offset": 8058280,
+      "delivered_sha256": "0c67bed246ccfc6b3a80ad5c5e093b36984fec0843058e59622a1fc118254cc2"
+    },
+    {
+      "family": "fsr3",
+      "pass": 12,
+      "changed": false,
+      "unchanged_offset": 8065896,
+      "delivered_sha256": "a77ae247ec63082a1982c358ec4f330c9903c2012712f5597c43ec8b39dc8182"
+    },
+    {
+      "family": "fsr3",
+      "pass": 13,
+      "changed": false,
+      "unchanged_offset": 8069352,
+      "delivered_sha256": "f3c28cf799142810f2f027b15535aafa453edd798ee687d1eafab6c729539863"
+    },
+    {
+      "family": "fsr3",
+      "pass": 14,
+      "changed": false,
+      "unchanged_offset": 8073384,
+      "delivered_sha256": "d71411212481630e7bc40f360b7b52735dd6711fb027f91cb7c5c5b30e8cc500"
+    },
+    {
+      "family": "fsr3",
+      "pass": 15,
+      "changed": true,
+      "unchanged_offset": -1,
+      "delivered_sha256": "019437482d292bb6e9506a90f1749614519eff0d680a3a2e4a6723c7829e2287"
+    },
+    {
+      "family": "fsr3",
+      "pass": 16,
+      "changed": true,
+      "unchanged_offset": -1,
+      "delivered_sha256": "d2ec42b1ef6c34299df792ef05d2385330e3ff4f596467b40bf2f3147a2c8cea"
+    }
+  ],
+  "note": "Only MOTION 6 and FSR3 15/16 are replaced. Non-resolve FSR3 arrays preserve the verified ELF, whose optimizer output differs from Git headers. Source changes remain based on the exact requested commit."
+}
