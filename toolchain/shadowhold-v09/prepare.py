@@ -13,7 +13,7 @@ HERE = Path(__file__).resolve().parent
 M3 = ROOT / 'native/m3b3'
 BASE_SHA = '49491f7b2b59c18e615c3a94127e9c7969945d3242666ab207b9ac08ffafc7b3'
 HEADER_SHA = {'mvfg': 'e84feb68e0c61bd06375045144a4f4037c94d2a6e3b4008d21d0d4482cbfad1b',
-              'fsr3': '8bb4f1ddddcd6b122810543cf315e2d432c24d10a1a0821d78c40052a59dfaf7'}
+              'fsr3': 'de6c02f90f665c3cab5c5318576db7830ea5a28601204f73caae3af78cc412c5'}
 FSR_SOURCES = 'of_luma of_downsample of_scd of_scd_finalize of_search of_filter of_scale of_warp fi_of_clear fi_of_scatter fi_of_resolve fi_mv_prep fi_mv_scatter_keys fi_mv_scatter_write fi_mv_down4 fi_resolve'.split()
 
 def sha(b):

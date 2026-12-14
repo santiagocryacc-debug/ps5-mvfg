@@ -16,14 +16,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 0
           persist-credentials: false
       - name: Verify exact source base and allowed changes
         run: |
-          test "$(git rev-parse HEAD^)" = 75c255c57c646c571abce4733da66d6f19fa8c1b
+          git merge-base --is-ancestor 75c255c57c646c571abce4733da66d6f19fa8c1b HEAD
           python3 - <<'PY'
           import subprocess
-          changed = subprocess.check_output(['git', 'diff', '--name-only', 'HEAD^', 'HEAD'], text=True).splitlines()
+          changed = subprocess.check_output(['git', 'diff', '--name-only', '75c255c57c646c571abce4733da66d6f19fa8c1b', 'HEAD'], text=True).splitlines()
           allowed_sources = {'native/m3b3/mvfg.comp', 'native/m3b3/fsr3/fi_resolve.comp'}
           assert all(p in allowed_sources or p.startswith('toolchain/shadowhold-v09/') or p == '.github/workflows/build-shadowhold-v09.yml' for p in changed), changed
           PY
@@ -55,10 +55,17 @@ jobs:
           bash native/m3b3/check_spv_headers.sh
       - name: Execute resolve regression fixtures on Vulkan CPU
         run: |
+          set -euo pipefail
           clang++ -std=c++20 -O2 toolchain/shadowhold-v09/tests/resolve_test.cpp -lvulkan -o work/resolve-test
           export VK_ICD_FILENAMES="$(find /usr/share/vulkan/icd.d -name '*lvp*json' -print -quit)"
           test -n "$VK_ICD_FILENAMES"
           work/resolve-test toolchain/shadowhold-v09/tests/base-resolve.spv toolchain/shadowhold-v09/tests/current-resolve.spv toolchain/shadowhold-v09/spirv/fsr3-15.spv | tee work/resolve-regression.jsonl
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          cases = [json.loads(line) for line in Path('work/resolve-regression.jsonl').read_text().splitlines()]
+          assert len(cases) == 7 and all(case['pass'] for case in cases), cases
+          PY
       - name: Compile the module, payload and launcher
         if: success()
         run: |

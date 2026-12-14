@@ -796,7 +796,8 @@ void main()
                       max(zA0, zB0) <= 2.0 * anchorZ + 0.05;
         if (ground && !any(isnan(anchor.xy)) && !any(isinf(anchor.xy)) && anchorM2 < 4096.0 &&
             shadow_surface(dmPrev, c, zP, hiM) && shadow_surface(dmCurr, c, zP, hiM) &&
-            shadow_surface(dmPrev, qA, zP, hiM) && shadow_surface(dmCurr, qB, zP, hiM))
+            (!visA || shadow_surface(dmPrev, qA, zP, hiM)) &&
+            (!visB || shadow_surface(dmCurr, qB, zP, hiM)))
         {
             sdrShadowArea = true;
             followShadow = true;
