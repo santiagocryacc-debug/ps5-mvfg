@@ -1,0 +1,57 @@
+name: Build VI PATCH FOV-only camera controls
+
+on:
+  push:
+    branches: [codex/vi-patch-fov-only]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: ZiZc3/VI-Patch
+          ref: 2548ca1036265cd179309a7450ecc65d0f80fe24
+          path: toolchain/vi-patch
+          persist-credentials: false
+      - name: Check FOV persistence and menu restrictions
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror toolchain/tests/vi_fov_runtime_test.c -o "$RUNNER_TEMP/vi-fov-test"
+          (cd "$RUNNER_TEMP" && ./vi-fov-test)
+          python3 toolchain/prepare_vi_menu.py toolchain/vi-patch/src/patches.h
+          python3 toolchain/verify_vi_fov_menu.py toolchain/vi-patch/src/patches.h
+      - name: Install LLVM 23 and the PS5 payload SDK
+        run: |
+          curl --fail --silent --show-error --location https://apt.llvm.org/llvm-snapshot.gpg.key |
+            gpg --dearmor | sudo tee /usr/share/keyrings/llvm-archive-keyring.gpg >/dev/null
+          echo 'deb [signed-by=/usr/share/keyrings/llvm-archive-keyring.gpg] https://apt.llvm.org/noble/ llvm-toolchain-noble-23 main' |
+            sudo tee /etc/apt/sources.list.d/llvm23.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y clang-23 lld-23 llvm-23
+          curl --fail --silent --show-error --location https://github.com/ps5-payload-dev/sdk/releases/download/v0.50/ps5-payload-sdk.zip -o "$RUNNER_TEMP/sdk.zip"
+          unzip -q "$RUNNER_TEMP/sdk.zip" -d toolchain
+      - name: Build the custom VI PATCH payload
+        run: |
+          export PATH="/usr/lib/llvm-23/bin:$PATH"
+          export PS5_PAYLOAD_SDK="$PWD/toolchain/ps5-payload-sdk"
+          export LLVM_CONFIG=/usr/lib/llvm-23/bin/llvm-config
+          bash toolchain/vi-patch/src/build.sh
+          cd toolchain/vi-patch/src
+          test -s vi-patch.elf
+          file vi-patch.elf
+          sha256sum vi-patch.elf > vi-patch.elf.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vi-patch-fov-only
+          path: |
+            toolchain/vi-patch/src/vi-patch.elf
+            toolchain/vi-patch/src/vi-patch.elf.sha256
+          if-no-files-found: error

@@ -16,7 +16,8 @@ ROW = re.compile(
 
 TAB_ID = 0xF2C8EDFE
 HIDDEN_TAB_ID = 0x56504844
-IMAGE_ROWS = {0, 1, 2, 3, 7, 8, 17}
+IMAGE_ROWS = {0, 1, 2, 3, 7, 8}
+FOV_ROWS = {9, 10}
 
 # Restore the original stock definitions for the borrowed Time and Weather
 # controls. Keep the upstream initialization and registration hooks.
@@ -25,7 +26,7 @@ WORLD_ROW_OVERRIDES = {
     0xAB71339, 0xAB71355, 0xAB75826, 0xAB98AF8, 0xAB98AFC, 0xAB98B04,
     0xAB98B0C, 0xAB98B14, 0xAB98B1C,
 }
-DEFAULT_ON = {"First person", "Unlock hidden settings"}
+DEFAULT_ON = {"First person", "Unlock hidden settings", "FOV"}
 
 
 def patch_menu(header):
@@ -54,8 +55,21 @@ def patch_menu(header):
         data = records[address]
         if len(data) != 80 or not data.startswith(visible_tag):
             raise ValueError(f"Unexpected upstream descriptor for row {index}")
-        if index not in IMAGE_ROWS:
+        if index not in IMAGE_ROWS | FOV_ROWS:
             replacements[address] = hidden_tag + data[8:]
+        # Preserve the ordering of the ELF installed on the console.
+        if index in {0, 1, 2}:
+            data = bytearray(replacements.get(address, data))
+            struct.pack_into("<I", data, 36, {0: 999, 1: 998, 2: 1000}[index])
+            replacements[address] = bytes(data)
+
+    # The unused Radio Volume row already has its own stable uint storage.
+    # Reuse it for third-person FOV, without the old unsaved stock Camera field.
+    address = row_symbols[10]
+    data = bytearray(records[address])
+    data[8:16] = records[row_symbols[9]][8:16]  # Camera section
+    struct.pack_into("<III", data, 40, 30, 400, 5)  # show percent directly
+    replacements[address] = bytes(data)
 
     # Keep each valid label key and its fixed-length text slot. A null key can
     # make the game drop the row, so blank the localized text itself instead.
@@ -69,6 +83,7 @@ def patch_menu(header):
         b"Fully removes the motion blur when driving fast or turning the camera.",
         b"Removes the bloom glow around lights, the sun and the sky.",
         b"Removes the camera shake when shooting, from explosions",
+        b"0 = Off: only the game setting (Camera > First Person > Field of View).",
     )
     for prefix in description_prefixes:
         if text_bytes.count(prefix) != 1:
@@ -76,6 +91,29 @@ def patch_menu(header):
         start = text_bytes.index(prefix)
         end = text_bytes.index(0, start)
         text_bytes[start:end] = b" " * (end - start)
+    text_bytes = text_bytes.replace(b"No Depth of Field\0", b"No Depth Of Field\0", 1)
+
+    # Redirect the two existing localized entries, keeping their valid keys.
+    # Store the longer title in the old radio description and use the old title
+    # slot for a blank description. No other string offsets change.
+    title_at = text_bytes.index(b"Radio Volume\0")
+    desc_at = text_bytes.index(b"Volume of the VI-Patch radio music only")
+    desc_end = text_bytes.index(0, desc_at)
+    text_bytes[title_at:title_at + len(b"Radio Volume")] = b" " * len(b"Radio Volume")
+    text_bytes[desc_at:desc_end] = b" " * (desc_end - desc_at)
+    title = b"Third Person FOV\0"
+    text_bytes[desc_at:desc_at + len(title)] = title
+    runtime_base = 0x400000 + text_addresses[0]
+    old_title = struct.pack("<Q", runtime_base + title_at)
+    old_desc = struct.pack("<Q", runtime_base + desc_at)
+    table_end = 2 * 1024
+    table = bytes(text_bytes[:table_end])
+    if table.count(old_title) != 1 or table.count(old_desc) != 1:
+        raise ValueError("Expected unique Radio Volume localized pointers")
+    title_pointer = table.index(old_title)
+    desc_pointer = table.index(old_desc)
+    text_bytes[title_pointer:title_pointer + 8] = old_desc
+    text_bytes[desc_pointer:desc_pointer + 8] = old_title
     for old in (b"VI-Patch\0", b"VI-PATCH\0"):
         if text_bytes.count(old) != 1:
             raise ValueError("Expected one tab title spelling")
@@ -132,10 +170,37 @@ def main():
             raise SystemExit("Expected one occurrence of each startup notification")
         source = source.replace(popup, b"", 1)
 
+    # Preserve the installed ELF's quiet image toggles and silence both FOV
+    # controls too. Keep failure notifications and all diagnostic log messages.
+    quiet_lines = (
+        b'            if (!r) notify("%s %s (next start)", t->name, v ? "on" : "off");\n',
+        b'            notify("%s %s", t->name, want ? "on" : "off");\n',
+        b'            if (g_own_last != 0xffffffffu) notify("FOV %u%%", pct);\n',
+        b'    if (v) notify("First person FOV %u%%", 30 + 5 * v); else notify("First person FOV off (game setting)");\n',
+        b'        if (!first && tch) notify("FOV %d%%", t);   /* fov.txt edit while playing (the FP row notifies itself) */\n',
+    )
+    for line in quiet_lines:
+        if source.count(line) != 1:
+            raise SystemExit("Unexpected notification source layout")
+        source = source.replace(line, b"", 1)
+    source = source.replace(b'    int first = !g_mem_t, tch = t != g_mem_t;\n', b'', 1)
+    runtime = Path(__file__).with_name("vi_fov_runtime.inc").read_bytes()
+    anchor = b'static long file_size(const char *p)'
+    if source.count(anchor) != 1:
+        raise SystemExit("Unexpected third-person FOV insertion point")
+    source = source.replace(anchor, runtime + b'\n' + anchor, 1)
+    source = source.replace(
+        b'    radvol_tick();                           /* VI-PATCH > Experimental > Radio Volume row -> player "vol N" */\n',
+        b'', 1,
+    )
+    source = source.replace(b'    fov_read(&t, &p);\n', b'    fov_read(&t, &p);\n    tpfov_tick(&t);\n', 1)
+    source = source.replace(b'g_rv_last = -1;   /* new game:', b'g_rv_last = -1; g_tpfov_last = -1;   /* new game:', 1)
+    source = source.replace(b'static void radvol_tick(void)', b'__attribute__((unused)) static void radvol_tick(void)', 1)
+
     patched = patch_defaults(patch_menu(original.decode("utf-8")))
     path.write_bytes(patched.encode("utf-8"))
     source_path.write_bytes(source)
-    print("VI PATCH menu: seven image controls, original registration, blank descriptions")
+    print("VI PATCH menu: six image controls and two FOV controls; blank descriptions, quiet changes")
     print("Defaults enabled: " + ", ".join(sorted(DEFAULT_ON)))
 
 
