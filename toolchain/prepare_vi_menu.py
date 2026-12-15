@@ -5,6 +5,9 @@ import hashlib
 from pathlib import Path
 import re
 import struct
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from relocate_vi_fov import relocate_fov
 
 UPSTREAM_SOURCE_SHA256 = "ae9d86e282691768e00d5837d311916c1350d8645cec2f56af2d0c585dcbc4da"
 UPSTREAM_SHA256 = "865b03ab34f53d7d979a2a4950263db8b3c17ffff6913efdb10613abfb6558e7"
@@ -197,7 +200,24 @@ def main():
     source = source.replace(b'g_rv_last = -1;   /* new game:', b'g_rv_last = -1; g_tpfov_last = -1;   /* new game:', 1)
     source = source.replace(b'static void radvol_tick(void)', b'__attribute__((unused)) static void radvol_tick(void)', 1)
 
+    installer = Path(__file__).with_name("vi_fov_install.inc").read_bytes()
+    anchor = b'static void own_tick(void) {'
+    if source.count(anchor) != 1:
+        raise SystemExit("Unexpected private-memory initialization point")
+    source = source.replace(anchor, installer + b'\n' + anchor, 1)
+    anchor = b'        if (!g_on[i] || !in_own(g)) continue;\n'
+    if source.count(anchor) != 1:
+        raise SystemExit("Unexpected deferred patch loop")
+    source = source.replace(anchor, anchor + b'''        if (g->l == gV) {
+            if (fov_install_private()) bad++; else ok++;
+            continue;
+        }
+''', 1)
+    source = source.replace(b'#define FOV_HOOK 0x8F6A2C1u', b'#define FOV_HOOK 0xE83D051u', 1)
+    source = source.replace(b'#define VERSION   "1.9.2"', b'#define VERSION   "1.9.2-fov-r2"', 1)
+
     patched = patch_defaults(patch_menu(original.decode("utf-8")))
+    patched = relocate_fov(patched, path.parent / "asm")
     path.write_bytes(patched.encode("utf-8"))
     source_path.write_bytes(source)
     print("VI PATCH menu: six image controls and two FOV controls; blank descriptions, quiet changes")

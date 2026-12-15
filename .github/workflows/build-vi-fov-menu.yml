@@ -24,8 +24,12 @@ jobs:
           persist-credentials: false
       - name: Check FOV persistence and menu restrictions
         run: |
+          sudo apt-get update
+          sudo apt-get install -y nasm
           cc -std=c11 -Wall -Wextra -Werror toolchain/tests/vi_fov_runtime_test.c -o "$RUNNER_TEMP/vi-fov-test"
           (cd "$RUNNER_TEMP" && ./vi-fov-test)
+          cc -std=c11 -Wall -Wextra -Werror toolchain/tests/vi_fov_install_test.c -o "$RUNNER_TEMP/vi-fov-install-test"
+          "$RUNNER_TEMP/vi-fov-install-test"
           python3 toolchain/prepare_vi_menu.py toolchain/vi-patch/src/patches.h
           python3 toolchain/verify_vi_fov_menu.py toolchain/vi-patch/src/patches.h
       - name: Install LLVM 23 and the PS5 payload SDK

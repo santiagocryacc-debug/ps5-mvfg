@@ -43,6 +43,23 @@ def main():
     assert 'notify("FOV ' not in source
     assert 'notify("%d patches could not be added' in source  # errors remain visible
     assert '"FOV", 1, 6, gV' in header
+    fov = header.split("static const struct pline gV[] = {", 1)[1].split("\n};", 1)[0]
+    hooks = {int(m[2], 16): bytes.fromhex(m[4]) for m in prep.ROW.finditer(fov)}
+    assert {0xE83D000, 0xE83D200} <= hooks.keys()
+    assert 0x8F6A270 not in hooks and 0x8F6BFA8 not in hooks
+    detector_call = hooks[0xE83D000][0xB2:0xB7]
+    assert detector_call[0] == 0xE8
+    assert 0xE83D000 + 0xB7 + struct.unpack_from("<i", detector_call, 1)[0] == 0xE83D200
+    # The complete emitted FOV program must be outside Sword's entire padding.
+    for address, data in hooks.items():
+        assert not (address < 0x8F6C000 and address + len(data) > 0x8F69300)
+    for site in (0xA7A35B, 0xA7A44C, 0xA78625, 0x196C03C):
+        branch = hooks[site]
+        assert branch[0] == 0xE9
+        target = site + 5 + struct.unpack_from("<i", branch, 1)[0]
+        assert 0xE83D000 <= target < 0xE83D000 + len(hooks[0xE83D000])
+    assert 'fov_install_private()' in source
+    assert '#define VERSION   "1.9.2-fov-r2"' in source
     print("Menu verified: only six image controls plus two FOV rows; descriptions and change notifications are blank")
 
 
